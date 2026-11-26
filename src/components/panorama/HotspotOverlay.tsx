@@ -68,11 +68,10 @@ export const HotspotOverlay: React.FC<HotspotOverlayProps> = ({
           <div
             key={hotspot.id}
             style={{
-              left: `${screenX}px`,
-              top: `${screenY}px`,
-              transform: 'translate(-50%, -50%)',
+              transform: `translate3d(${Math.round(screenX)}px, ${Math.round(screenY)}px, 0) translate(-50%, -50%)`,
+              willChange: 'transform',
             }}
-            className="absolute pointer-events-auto transition-transform duration-100"
+            className="absolute top-0 left-0 pointer-events-auto"
           >
             {/* Interactive Pin Marker */}
             <button

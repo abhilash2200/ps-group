@@ -8,6 +8,8 @@ interface ViewerControlsProps {
   onZoomIn: () => void;
   onZoomOut: () => void;
   onResetView: () => void;
+  zoomMultiplier?: number;
+  onResetZoom?: () => void;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
   isAutoRotate: boolean;
@@ -21,6 +23,8 @@ export const ViewerControls: React.FC<ViewerControlsProps> = ({
   onZoomIn,
   onZoomOut,
   onResetView,
+  zoomMultiplier = 1.0,
+  onResetZoom,
   isFullscreen,
   onToggleFullscreen,
   isAutoRotate,
@@ -36,17 +40,28 @@ export const ViewerControls: React.FC<ViewerControlsProps> = ({
         onClick={onZoomIn}
         className="p-2.5 rounded-xl text-white/80 hover:text-white hover:bg-white/10 active:scale-90 transition-all cursor-pointer"
         aria-label="Zoom In"
-        title="Zoom In (+)"
+        title="Zoom In (+ or Scroll Up)"
       >
         <Plus className="w-4 h-4" />
       </button>
+
+      {/* Live Zoom Multiplier Pill */}
+      {zoomMultiplier && (
+        <button
+          onClick={onResetZoom || onResetView}
+          className="px-1.5 py-1 text-[10px] font-mono text-center text-[#C2A177] hover:text-white transition-colors cursor-pointer rounded-lg hover:bg-white/5"
+          title="Click to reset zoom"
+        >
+          {zoomMultiplier.toFixed(1)}x
+        </button>
+      )}
 
       {/* Zoom Out */}
       <button
         onClick={onZoomOut}
         className="p-2.5 rounded-xl text-white/80 hover:text-white hover:bg-white/10 active:scale-90 transition-all cursor-pointer"
         aria-label="Zoom Out"
-        title="Zoom Out (-)"
+        title="Zoom Out (- or Scroll Down)"
       >
         <Minus className="w-4 h-4" />
       </button>
@@ -73,7 +88,7 @@ export const ViewerControls: React.FC<ViewerControlsProps> = ({
         onClick={onResetView}
         className="p-2.5 rounded-xl text-white/80 hover:text-white hover:bg-white/10 active:scale-90 transition-all cursor-pointer"
         aria-label="Reset View"
-        title="Reset Panorama Center"
+        title="Reset Panorama Center & Zoom"
       >
         <RotateCcw className="w-4 h-4" />
       </button>

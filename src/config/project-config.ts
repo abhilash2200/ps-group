@@ -122,7 +122,7 @@ export const projectConfig: ProjectConfig = {
       elevation: "112m / 367 ft",
       subtitle: "High-Altitude Panoramic Bay Vista",
       views: {
-        day: "/panoramas/floor-30/day.svg",
+        day: "/panoramas/floor-30/day.webp",
         sunset: "/panoramas/floor-30/sunset.svg",
         night: "/panoramas/floor-30/night.svg",
       },
