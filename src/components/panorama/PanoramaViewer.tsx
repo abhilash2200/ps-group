@@ -228,17 +228,6 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
           onToggleGyroscope={() => gestures.setGyroscopeActive((prev) => !prev)}
         />
       </div>
-
-      <div className="absolute top-20 left-4 sm:left-6 z-20 pointer-events-none">
-        <div className="glass-panel-dark px-3 py-1.5 rounded-full border border-white/10 flex items-center gap-2 text-[10px] text-white/70 font-mono tracking-wider shadow-lg">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#C2A177] animate-pulse" />
-          <span>{isKrpanoReady ? 'KRPANO ENGINE 360°' : '8K OPTIMIZED 360°'}</span>
-          <span className="text-white/30">•</span>
-          <span className="text-[#C2A177]">{zoomMultiplier.toFixed(1)}x ZOOM</span>
-          <span className="text-white/30">•</span>
-          <span>{Math.round(camera.fov)}° FOV</span>
-        </div>
-      </div>
     </div>
   );
 };

@@ -3,16 +3,14 @@
 import React, { useState, useMemo } from 'react';
 import { projectConfig } from '@/config/project-config';
 import { TimeOfDay, Hotspot } from '@/types/project';
-import { Header } from '@/components/header/Header';
 import { PanoramaViewer } from '@/components/panorama/PanoramaViewer';
-import { FloorSelector } from '@/components/selectors/FloorSelector';
+import { FloorDropdown } from '@/components/selectors/FloorDropdown';
 import { TimeSelector } from '@/components/selectors/TimeSelector';
 import { EnquiryModal } from '@/components/enquiry/EnquiryModal';
 import { ProjectInfoModal } from '@/components/header/ProjectInfoModal';
 import { ArchitecturalOverview } from '@/components/home/ArchitecturalOverview';
 import { SightlinesSection } from '@/components/home/SightlinesSection';
 import { Footer } from '@/components/home/Footer';
-import { Eye } from 'lucide-react';
 
 export default function HomePage() {
   const [selectedFloorId, setSelectedFloorId] = useState<string>(projectConfig.defaultFloorId);
@@ -45,13 +43,8 @@ export default function HomePage() {
   return (
     <main className="relative flex-1 flex flex-col w-full bg-[#0E1015] text-white">
       {/* 1. Hero 360° Panoramic Experiential Viewport */}
-      <section className="relative w-full h-[82vh] min-h-[580px] max-h-[960px] overflow-hidden border-b border-white/10">
-        <Header
-          config={projectConfig}
-          currentFloorLabel={currentFloor.label}
-          currentElevation={currentFloor.elevation}
-        />
-
+      <section className="relative w-full h-[85vh] min-h-[600px] max-h-[980px] overflow-hidden border-b border-white/10">
+        {/* Full-bleed 360° Panorama Viewer Engine (with right-side controller) */}
         <PanoramaViewer
           imageSrc={currentImageSrc}
           floorLabel={currentFloor.label}
@@ -63,26 +56,25 @@ export default function HomePage() {
           className="w-full h-full"
         />
 
-        {/* Floating Time Selector (Day, Sunset, Night) */}
-        <div className="absolute top-20 right-4 sm:right-6 sm:top-6 sm:left-1/2 sm:-translate-x-1/2 sm:right-auto z-30 pointer-events-auto">
-          <TimeSelector selectedTime={selectedTime} onSelectTime={handleSelectTime} />
-        </div>
+        {/* Consolidated Middle Top Bar: Floor Dropdown + Day/Sunset/Night View Options */}
+        <div className="absolute top-6 left-1/2 -translate-x-1/2 z-30 pointer-events-auto">
+          <div className="glass-panel-dark rounded-full p-1.5 shadow-2xl flex items-center gap-1.5 border border-white/15 select-none">
+            {/* Floor Dropdown Selector */}
+            <FloorDropdown
+              floors={projectConfig.floors}
+              selectedFloorId={selectedFloorId}
+              onSelectFloor={handleSelectFloor}
+            />
 
-        {/* Floating Floor Elevation Selector */}
-        <div className="absolute bottom-6 sm:bottom-8 left-4 sm:left-6 z-30 pointer-events-auto max-w-[calc(100vw-8rem)]">
-          <FloorSelector
-            floors={projectConfig.floors}
-            selectedFloorId={selectedFloorId}
-            onSelectFloor={handleSelectFloor}
-          />
-        </div>
+            <div className="w-px h-4 bg-white/20 mx-0.5" />
 
-        {/* Floor Subtitle Tagline Badge (Bottom Center) */}
-        <div className="hidden lg:flex absolute bottom-8 left-1/2 -translate-x-1/2 z-20 pointer-events-none items-center gap-2 px-4 py-2 rounded-full glass-panel-dark border border-white/10 text-xs text-white/80">
-          <Eye className="w-3.5 h-3.5 text-[#C2A177]" />
-          <span>{currentFloor.subtitle}</span>
-          <span className="text-white/30">•</span>
-          <span className="font-mono text-[#C2A177]">{currentFloor.elevation}</span>
+            {/* Three View Switcher (Day, Sunset, Night) */}
+            <TimeSelector
+              selectedTime={selectedTime}
+              onSelectTime={handleSelectTime}
+              bare
+            />
+          </div>
         </div>
       </section>
 
