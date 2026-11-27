@@ -6,6 +6,7 @@ import { HotspotOverlay } from '@/components/panorama/HotspotOverlay';
 import { ViewerControls } from '@/components/panorama/ViewerControls';
 import { ViewGuide } from '@/components/panorama/ViewGuide';
 import {
+  KRPANO_ENABLED,
   buildPanoramaXml,
   checkKrpanoScriptAvailable,
   embedKrpanoViewer,
@@ -76,7 +77,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
   const [isAutoRotate, setIsAutoRotate] = useState(false);
 
   // krpano state
-  const [krpanoStatus, setKrpanoStatus] = useState<KrpanoStatus>('checking');
+  const [krpanoStatus, setKrpanoStatus] = useState<KrpanoStatus>(KRPANO_ENABLED ? 'checking' : 'unavailable');
   const [krpano, setKrpano] = useState<KrpanoInstance | null>(null);
   const [krCamera, setKrCamera] = useState<CameraState>({ hlookat: 0, vlookat: 0, fov: DEFAULT_FOV });
   const krPanoLoadedRef = useRef(false);
@@ -156,6 +157,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
   // ---------- krpano: detect, embed once, unmount cleanly ----------
 
   useEffect(() => {
+    if (!KRPANO_ENABLED) return;
     let mounted = true;
     checkKrpanoScriptAvailable().then((available) => {
       if (!mounted) return;

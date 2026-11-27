@@ -10,11 +10,19 @@ import { KrpanoEmbedOptions, KrpanoInstance } from '@/types/panorama';
 
 export const KRPANO_SCRIPT_URL = '/krpano/krpano.js';
 
+/**
+ * krpano is opt-in: set NEXT_PUBLIC_KRPANO_ENABLED=true (e.g. in .env.local) once the
+ * licensed krpano.js is in public/krpano/. When off, no request is made (no 404) and
+ * the built-in WebGL engine is used straight away.
+ */
+export const KRPANO_ENABLED = process.env.NEXT_PUBLIC_KRPANO_ENABLED === 'true';
+
 let scriptLoadPromise: Promise<boolean> | null = null;
 
 export async function checkKrpanoScriptAvailable(): Promise<boolean> {
   if (typeof window === 'undefined') return false;
   if (typeof window.embedpano === 'function') return true;
+  if (!KRPANO_ENABLED) return false;
   if (scriptLoadPromise) return scriptLoadPromise;
 
   scriptLoadPromise = new Promise<boolean>((resolve) => {
