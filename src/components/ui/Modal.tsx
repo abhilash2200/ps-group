@@ -41,7 +41,7 @@ export const Modal: React.FC<ModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/70 backdrop-blur-md transition-opacity duration-300"
+        className="fixed inset-0 bg-black/40 backdrop-blur-sm transition-opacity duration-300"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -49,13 +49,13 @@ export const Modal: React.FC<ModalProps> = ({
       {/* Modal Dialog */}
       <div
         className={cn(
-          'relative w-full rounded-2xl bg-[#15171A] text-white border border-white/15 p-6 sm:p-8 shadow-2xl transition-all duration-300 max-h-[90vh] overflow-y-auto z-10',
+          'relative w-full rounded-2xl bg-white text-[#18191B] border border-black/10 p-6 sm:p-8 shadow-2xl transition-all duration-300 max-h-[90vh] overflow-y-auto z-10',
           maxWidth
         )}
       >
         <button
           onClick={onClose}
-          className="absolute top-5 right-5 p-2 rounded-full text-white/60 hover:text-white hover:bg-white/10 transition-colors"
+          className="absolute top-5 right-5 p-2 rounded-full text-stone-400 hover:text-stone-900 hover:bg-stone-100 transition-colors"
           aria-label="Close modal"
         >
           <X className="w-5 h-5" />
@@ -63,11 +63,11 @@ export const Modal: React.FC<ModalProps> = ({
 
         {title && (
           <div className="mb-6 pr-8">
-            <h3 className="text-xl sm:text-2xl font-light tracking-wide text-white">
+            <h3 className="text-xl sm:text-2xl font-normal tracking-wide text-stone-900">
               {title}
             </h3>
             {subtitle && (
-              <p className="text-xs uppercase tracking-widest text-[#C2A177] mt-1 font-mono">
+              <p className="text-xs uppercase tracking-widest text-[#9E7E52] mt-1 font-mono">
                 {subtitle}
               </p>
             )}

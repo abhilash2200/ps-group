@@ -43,11 +43,11 @@ export const TimeSelector: React.FC<TimeSelectorProps> = ({
         className={cn(
           'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs transition-all duration-200 cursor-pointer font-medium',
           isSelected
-            ? 'bg-white text-black font-semibold shadow-md scale-100'
-            : 'text-white/70 hover:text-white hover:bg-white/10'
+            ? 'bg-[#18191B] text-white font-medium shadow-sm scale-100'
+            : 'text-stone-600 hover:text-stone-900 hover:bg-black/5'
         )}
       >
-        <span className={cn(isSelected ? 'text-black' : 'text-[#C2A177]')}>
+        <span className={cn(isSelected ? 'text-white' : 'text-[#9E7E52]')}>
           {option.icon}
         </span>
         <span>{option.label}</span>
@@ -60,7 +60,7 @@ export const TimeSelector: React.FC<TimeSelectorProps> = ({
   }
 
   return (
-    <div className="glass-panel-dark rounded-full p-1.5 shadow-2xl flex items-center gap-1 border border-white/10 select-none">
+    <div className="glass-panel rounded-full p-1.5 shadow-xl flex items-center gap-1 border border-black/10 select-none">
       {buttons}
     </div>
   );

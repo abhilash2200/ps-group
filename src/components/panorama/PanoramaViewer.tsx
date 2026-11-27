@@ -167,7 +167,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
     <div
       ref={containerRef}
       className={cn(
-        'relative w-full h-full overflow-hidden bg-[#0A0D12] select-none touch-none',
+        'relative w-full h-full overflow-hidden bg-[#EFECE6] select-none touch-none',
         gestures.isFullscreen ? 'fixed inset-0 z-50' : 'min-h-[550px] sm:min-h-[640px]',
         className
       )}
@@ -188,9 +188,9 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
       )}
 
       {isLoading && (
-        <div className="absolute inset-0 bg-black/40 backdrop-blur-sm z-30 flex flex-col items-center justify-center gap-3 text-white pointer-events-none transition-opacity duration-300">
-          <Loader2 className="w-8 h-8 animate-spin text-[#C2A177]" />
-          <span className="text-xs uppercase tracking-widest font-mono text-white/80">
+        <div className="absolute inset-0 bg-white/70 backdrop-blur-sm z-30 flex flex-col items-center justify-center gap-3 text-stone-900 pointer-events-none transition-opacity duration-300">
+          <Loader2 className="w-8 h-8 animate-spin text-[#9E7E52]" />
+          <span className="text-xs uppercase tracking-widest font-mono text-stone-700">
             Optimizing {floorLabel} • {timeOfDay.toUpperCase()} View...
           </span>
         </div>

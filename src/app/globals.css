@@ -1,13 +1,13 @@
 @import "tailwindcss";
 
 :root {
-  --background: #FAFAF7;
-  --foreground: #1A1A1A;
+  --background: #FBFBFA;
+  --foreground: #18191B;
   --color-cream: #F5F4EE;
-  --color-charcoal: #141517;
-  --color-charcoal-light: #222429;
-  --color-gold: #C2A177;
-  --color-sand: #E7E3D8;
+  --color-charcoal: #18191B;
+  --color-charcoal-light: #2A2B2E;
+  --color-gold: #9E7E52;
+  --color-sand: #EFECE6;
 }
 
 body {
@@ -29,25 +29,21 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(100, 100, 100, 0.25);
+  background: rgba(0, 0, 0, 0.15);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 100, 100, 0.45);
+  background: rgba(0, 0, 0, 0.3);
 }
 
-/* Glassmorphism utility helpers */
-.glass-panel-dark {
-  background: rgba(18, 20, 24, 0.72);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.glass-panel-light {
-  background: rgba(250, 250, 247, 0.85);
+/* Light frosted glassmorphism utility */
+.glass-panel-dark,
+.glass-panel-light,
+.glass-panel {
+  background: rgba(255, 255, 255, 0.85);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.08);
 }

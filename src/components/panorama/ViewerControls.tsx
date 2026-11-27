@@ -34,11 +34,11 @@ export const ViewerControls: React.FC<ViewerControlsProps> = ({
   onToggleGyroscope,
 }) => {
   return (
-    <div className="glass-panel-dark rounded-2xl p-1.5 shadow-2xl flex flex-col gap-1 border border-white/10 select-none">
+    <div className="glass-panel rounded-2xl p-1.5 shadow-xl flex flex-col gap-1 border border-black/10 select-none">
       {/* Zoom In */}
       <button
         onClick={onZoomIn}
-        className="p-2.5 rounded-xl text-white/80 hover:text-white hover:bg-white/10 active:scale-90 transition-all cursor-pointer"
+        className="p-2.5 rounded-xl text-stone-700 hover:text-black hover:bg-black/5 active:scale-90 transition-all cursor-pointer"
         aria-label="Zoom In"
         title="Zoom In (+ or Scroll Up)"
       >
@@ -49,7 +49,7 @@ export const ViewerControls: React.FC<ViewerControlsProps> = ({
       {zoomMultiplier && (
         <button
           onClick={onResetZoom || onResetView}
-          className="px-1.5 py-1 text-[10px] font-mono text-center text-[#C2A177] hover:text-white transition-colors cursor-pointer rounded-lg hover:bg-white/5"
+          className="px-1.5 py-1 text-[10px] font-mono text-center font-medium text-[#9E7E52] hover:text-stone-900 transition-colors cursor-pointer rounded-lg hover:bg-black/5"
           title="Click to reset zoom"
         >
           {zoomMultiplier.toFixed(1)}x
@@ -59,14 +59,14 @@ export const ViewerControls: React.FC<ViewerControlsProps> = ({
       {/* Zoom Out */}
       <button
         onClick={onZoomOut}
-        className="p-2.5 rounded-xl text-white/80 hover:text-white hover:bg-white/10 active:scale-90 transition-all cursor-pointer"
+        className="p-2.5 rounded-xl text-stone-700 hover:text-black hover:bg-black/5 active:scale-90 transition-all cursor-pointer"
         aria-label="Zoom Out"
         title="Zoom Out (- or Scroll Down)"
       >
         <Minus className="w-4 h-4" />
       </button>
 
-      <div className="w-full h-px bg-white/10 my-0.5" />
+      <div className="w-full h-px bg-black/10 my-0.5" />
 
       {/* Auto Rotate */}
       <button
@@ -74,8 +74,8 @@ export const ViewerControls: React.FC<ViewerControlsProps> = ({
         className={cn(
           'p-2.5 rounded-xl active:scale-90 transition-all cursor-pointer',
           isAutoRotate
-            ? 'bg-[#C2A177] text-black font-semibold'
-            : 'text-white/80 hover:text-white hover:bg-white/10'
+            ? 'bg-[#18191B] text-white font-semibold shadow-sm'
+            : 'text-stone-700 hover:text-black hover:bg-black/5'
         )}
         aria-label={isAutoRotate ? 'Pause Rotation' : 'Auto Rotate'}
         title={isAutoRotate ? 'Pause Rotation' : 'Auto Rotate'}
@@ -86,7 +86,7 @@ export const ViewerControls: React.FC<ViewerControlsProps> = ({
       {/* Reset View */}
       <button
         onClick={onResetView}
-        className="p-2.5 rounded-xl text-white/80 hover:text-white hover:bg-white/10 active:scale-90 transition-all cursor-pointer"
+        className="p-2.5 rounded-xl text-stone-700 hover:text-black hover:bg-black/5 active:scale-90 transition-all cursor-pointer"
         aria-label="Reset View"
         title="Reset Panorama Center & Zoom"
       >
@@ -100,8 +100,8 @@ export const ViewerControls: React.FC<ViewerControlsProps> = ({
           className={cn(
             'p-2.5 rounded-xl active:scale-90 transition-all cursor-pointer',
             gyroscopeActive
-              ? 'bg-[#C2A177] text-black font-semibold'
-              : 'text-white/80 hover:text-white hover:bg-white/10'
+              ? 'bg-[#18191B] text-white font-semibold shadow-sm'
+              : 'text-stone-700 hover:text-black hover:bg-black/5'
           )}
           aria-label="Toggle Gyroscope"
           title="Toggle Mobile Gyroscope"
@@ -113,7 +113,7 @@ export const ViewerControls: React.FC<ViewerControlsProps> = ({
       {/* Fullscreen */}
       <button
         onClick={onToggleFullscreen}
-        className="p-2.5 rounded-xl text-white/80 hover:text-white hover:bg-white/10 active:scale-90 transition-all cursor-pointer"
+        className="p-2.5 rounded-xl text-stone-700 hover:text-black hover:bg-black/5 active:scale-90 transition-all cursor-pointer"
         aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
         title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
       >

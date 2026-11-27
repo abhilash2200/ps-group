@@ -29,25 +29,18 @@ export const HotspotOverlay: React.FC<HotspotOverlayProps> = ({
 
   // Calculate screen coordinates from spherical yaw/pitch relative to camera lookat and fov
   const visibleHotspots = hotspots.map((hs) => {
-    // Normalize delta yaw into range [-180, 180]
     let deltaYaw = hs.yaw - hlookat;
     while (deltaYaw > 180) deltaYaw -= 360;
-    while (deltaYaw < -180) deltaYaw += 360;
+    while (deltaYaw < -180) deltaYaw -= 360;
 
     const deltaPitch = hs.pitch - vlookat;
-
-    // Field of view coverage
     const halfFovX = fov / 2;
-    // Aspect ratio vertical FOV
     const halfFovY = (fov * (containerHeight / containerWidth)) / 2;
 
-    // Check if within visible field of view (with buffer)
     const isVisible =
       Math.abs(deltaYaw) <= halfFovX * 1.15 && Math.abs(deltaPitch) <= halfFovY * 1.15;
 
-    // Screen pixel coordinates
     const screenX = containerWidth / 2 + (deltaYaw / halfFovX) * (containerWidth / 2);
-    // Invert vertical pitch (positive pitch is upward)
     const screenY = containerHeight / 2 - (deltaPitch / halfFovY) * (containerHeight / 2);
 
     return {
@@ -80,20 +73,20 @@ export const HotspotOverlay: React.FC<HotspotOverlayProps> = ({
               aria-label={`View landmark ${hotspot.name}`}
             >
               {/* Radar pulse aura */}
-              <span className="absolute w-8 h-8 rounded-full bg-[#C2A177]/25 animate-ping" />
-              <span className="absolute w-6 h-6 rounded-full bg-[#C2A177]/40" />
+              <span className="absolute w-8 h-8 rounded-full bg-[#9E7E52]/25 animate-ping" />
+              <span className="absolute w-6 h-6 rounded-full bg-[#9E7E52]/40" />
 
               {/* Center Dot */}
-              <span className="relative w-4 h-4 rounded-full bg-white shadow-lg border-2 border-[#1A1A1A] group-hover:scale-125 transition-transform flex items-center justify-center">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#C2A177]" />
+              <span className="relative w-4 h-4 rounded-full bg-white shadow-lg border-2 border-stone-900 group-hover:scale-125 transition-transform flex items-center justify-center">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#9E7E52]" />
               </span>
 
               {/* Tooltip on hover */}
               {!isActive && (
-                <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 hidden group-hover:flex items-center gap-1.5 px-3 py-1.5 rounded-lg glass-panel-dark text-[11px] text-white whitespace-nowrap shadow-xl border border-white/10 pointer-events-none">
-                  <MapPin className="w-3 h-3 text-[#C2A177]" />
-                  <span>{hotspot.name}</span>
-                  <span className="text-white/40">({hotspot.distance})</span>
+                <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 hidden group-hover:flex items-center gap-1.5 px-3 py-1.5 rounded-lg glass-panel text-[11px] text-stone-900 whitespace-nowrap shadow-xl border border-black/10 pointer-events-none">
+                  <MapPin className="w-3 h-3 text-[#9E7E52]" />
+                  <span className="font-medium">{hotspot.name}</span>
+                  <span className="text-stone-500">({hotspot.distance})</span>
                 </div>
               )}
             </button>
@@ -104,32 +97,32 @@ export const HotspotOverlay: React.FC<HotspotOverlayProps> = ({
       {/* Active Hotspot Detail Card Popover */}
       {activeHotspot && (
         <div className="absolute bottom-6 sm:bottom-8 left-4 sm:left-8 z-30 pointer-events-auto max-w-sm sm:max-w-md animate-fade-in">
-          <div className="glass-panel-dark rounded-2xl p-5 sm:p-6 border border-white/15 text-white shadow-2xl relative">
+          <div className="bg-white/95 backdrop-blur-xl rounded-2xl p-5 sm:p-6 border border-black/10 text-stone-900 shadow-2xl relative">
             <button
               onClick={() => onSelectHotspot(null)}
-              className="absolute top-4 right-4 p-1.5 rounded-full text-white/50 hover:text-white hover:bg-white/10 transition-colors"
+              className="absolute top-4 right-4 p-1.5 rounded-full text-stone-400 hover:text-stone-900 hover:bg-stone-100 transition-colors"
               aria-label="Dismiss hotspot details"
             >
               <X className="w-4 h-4" />
             </button>
 
-            <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-[#C2A177] mb-1.5">
+            <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-[#9E7E52] mb-1.5 font-medium">
               <Navigation className="w-3.5 h-3.5" />
               <span>{activeHotspot.category}</span>
-              <span className="text-white/30">•</span>
-              <span className="text-white/70">{activeHotspot.distance}</span>
+              <span className="text-stone-300">•</span>
+              <span className="text-stone-600">{activeHotspot.distance}</span>
             </div>
 
-            <h3 className="text-lg font-normal tracking-wide text-white mb-2">
+            <h3 className="text-lg font-medium tracking-wide text-stone-900 mb-2">
               {activeHotspot.name}
             </h3>
 
-            <p className="text-xs sm:text-sm text-white/75 font-light leading-relaxed">
+            <p className="text-xs sm:text-sm text-stone-600 font-normal leading-relaxed">
               {activeHotspot.description}
             </p>
 
-            <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-[11px] text-white/40 font-mono">
-              <span>Spherical Coordinates:</span>
+            <div className="mt-4 pt-3 border-t border-stone-100 flex items-center justify-between text-[11px] text-stone-400 font-mono">
+              <span>Bearing:</span>
               <span>
                 Yaw: {activeHotspot.yaw}° / Pitch: {activeHotspot.pitch}°
               </span>

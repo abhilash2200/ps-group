@@ -7,7 +7,6 @@ export const ViewGuide: React.FC = () => {
   const [visible, setVisible] = useState(true);
 
   useEffect(() => {
-    // Fade out after 6 seconds or on first interaction
     const timer = setTimeout(() => {
       setVisible(false);
     }, 6000);
@@ -27,14 +26,14 @@ export const ViewGuide: React.FC = () => {
 
   return (
     <div className="pointer-events-none absolute bottom-24 left-1/2 -translate-x-1/2 z-20 transition-opacity duration-700 opacity-90 animate-fade-in">
-      <div className="glass-panel-dark px-4 py-2 rounded-full border border-white/15 text-white/80 text-xs font-light flex items-center gap-3 shadow-xl">
-        <span className="flex items-center gap-1.5 text-white">
-          <Move className="w-3.5 h-3.5 text-[#C2A177]" />
+      <div className="glass-panel px-4 py-2 rounded-full border border-black/10 text-stone-700 text-xs font-normal flex items-center gap-3 shadow-lg">
+        <span className="flex items-center gap-1.5 text-stone-900 font-medium">
+          <Move className="w-3.5 h-3.5 text-[#9E7E52]" />
           Drag to explore 360°
         </span>
-        <span className="text-white/30">•</span>
-        <span className="flex items-center gap-1.5 text-white/80">
-          <ZoomIn className="w-3.5 h-3.5 text-[#C2A177]" />
+        <span className="text-stone-300">•</span>
+        <span className="flex items-center gap-1.5 text-stone-700">
+          <ZoomIn className="w-3.5 h-3.5 text-[#9E7E52]" />
           Scroll to zoom
         </span>
       </div>

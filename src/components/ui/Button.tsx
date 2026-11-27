@@ -18,23 +18,23 @@ export const Button: React.FC<ButtonProps> = ({
     'inline-flex items-center justify-center font-medium transition-all duration-200 focus:outline-none disabled:opacity-40 disabled:cursor-not-allowed select-none cursor-pointer';
 
   const sizeClasses = {
-    sm: 'text-xs px-3 py-1.5 rounded-full tracking-wide',
-    md: 'text-sm px-4 py-2 rounded-full tracking-wide',
+    sm: 'text-xs px-3.5 py-1.5 rounded-full tracking-wide',
+    md: 'text-sm px-4.5 py-2 rounded-full tracking-wide',
     lg: 'text-base px-6 py-3 rounded-full tracking-wider',
     icon: 'p-2.5 rounded-full aspect-square',
   };
 
   const variantClasses = {
     primary:
-      'bg-[#1A1A1A] text-white hover:bg-[#2C2D30] active:scale-95 shadow-sm',
+      'bg-[#18191B] text-white hover:bg-[#2C2D30] active:scale-95 shadow-sm',
     secondary:
-      'bg-white/90 text-[#1A1A1A] hover:bg-white active:scale-95 border border-[#E7E5E4] shadow-sm',
+      'bg-white text-[#18191B] hover:bg-stone-50 active:scale-95 border border-stone-200 shadow-sm',
     ghost:
-      'bg-transparent text-white/80 hover:text-white hover:bg-white/10 active:scale-95',
+      'bg-transparent text-stone-700 hover:text-black hover:bg-black/5 active:scale-95',
     glass:
-      'bg-black/40 text-white/90 hover:text-white hover:bg-black/60 backdrop-blur-md border border-white/10 active:scale-95 shadow-md',
+      'bg-white/80 text-stone-800 hover:text-black hover:bg-white backdrop-blur-md border border-black/10 active:scale-95 shadow-sm',
     'glass-active':
-      'bg-white text-black font-semibold backdrop-blur-md border border-white active:scale-95 shadow-lg',
+      'bg-[#18191B] text-white font-semibold backdrop-blur-md active:scale-95 shadow-md',
   };
 
   return (

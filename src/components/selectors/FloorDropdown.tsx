@@ -35,22 +35,22 @@ export const FloorDropdown: React.FC<FloorDropdownProps> = ({
     <div ref={dropdownRef} className="relative">
       <button
         onClick={() => setIsOpen((prev) => !prev)}
-        className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs text-white/90 hover:text-white hover:bg-white/10 transition-all cursor-pointer font-medium"
+        className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs text-stone-800 hover:text-black hover:bg-black/5 transition-all cursor-pointer font-medium"
         aria-label="Select Floor Level"
         title="Select Building Floor"
       >
-        <Layers className="w-3.5 h-3.5 text-[#C2A177]" />
+        <Layers className="w-3.5 h-3.5 text-[#9E7E52]" />
         <span>{selectedFloor.label}</span>
-        <span className="text-[10px] text-white/50 font-mono hidden sm:inline">
+        <span className="text-[10px] text-stone-500 font-mono hidden sm:inline">
           ({selectedFloor.elevation.split(' ')[0]})
         </span>
         <ChevronDown
-          className={cn('w-3.5 h-3.5 text-white/60 transition-transform duration-200', isOpen && 'rotate-180')}
+          className={cn('w-3.5 h-3.5 text-stone-500 transition-transform duration-200', isOpen && 'rotate-180')}
         />
       </button>
 
       {isOpen && (
-        <div className="absolute top-full left-0 mt-2 min-w-[200px] rounded-2xl glass-panel-dark border border-white/15 p-1.5 shadow-2xl z-50 flex flex-col gap-1 animate-fade-in">
+        <div className="absolute top-full left-0 mt-2 min-w-[210px] rounded-2xl bg-white/95 backdrop-blur-xl border border-black/10 p-1.5 shadow-2xl z-50 flex flex-col gap-1 animate-fade-in">
           {floors.map((floor) => {
             const isSelected = floor.id === selectedFloorId;
             return (
@@ -63,8 +63,8 @@ export const FloorDropdown: React.FC<FloorDropdownProps> = ({
                 className={cn(
                   'flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all text-left cursor-pointer',
                   isSelected
-                    ? 'bg-white text-black font-semibold shadow-md'
-                    : 'text-white/80 hover:text-white hover:bg-white/10'
+                    ? 'bg-[#18191B] text-white font-medium shadow-sm'
+                    : 'text-stone-700 hover:bg-stone-100 hover:text-black'
                 )}
               >
                 <div className="flex flex-col">
@@ -72,7 +72,7 @@ export const FloorDropdown: React.FC<FloorDropdownProps> = ({
                   <span
                     className={cn(
                       'text-[10px] font-mono',
-                      isSelected ? 'text-black/60' : 'text-white/40'
+                      isSelected ? 'text-white/70' : 'text-stone-400'
                     )}
                   >
                     {floor.elevation}
