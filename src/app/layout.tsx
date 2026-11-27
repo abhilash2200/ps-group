@@ -5,6 +5,7 @@ import "@fontsource/poppins/500.css";
 import "@fontsource/poppins/600.css";
 import "@fontsource/poppins/700.css";
 import "./globals.css";
+import { DisableContextMenu } from "@/components/DisableContextMenu";
 
 export const metadata: Metadata = {
   title: "The Aurelia Residences | Interactive 360° City View Virtual Tour",
@@ -20,6 +21,7 @@ export default function RootLayout({
   return (
     <html lang="en" className="h-full overflow-hidden antialiased">
       <body className="h-full w-full overflow-hidden bg-[#EFECE6] text-[#18191B] font-sans">
+        <DisableContextMenu />
         {children}
       </body>
     </html>
