@@ -1,82 +1,57 @@
-import { CameraState, Dimensions } from './types';
+import { CameraState } from './types';
+import { getViewFov, wrapYaw } from './projection';
+
+export const PANORAMA_BG = '#EFECE6';
 
 /**
- * High-performance, crash-safe canvas renderer for equirectangular 360 panoramas
- * Handles HiDPI Retina scaling, seamless horizontal 360 wrap-around, and strict integer bounds clamping
+ * Canvas2D fallback renderer (used only when WebGL is unavailable).
+ * Flat ('linear') crop of the equirectangular image. Horizontal and vertical
+ * pixels-per-degree are computed separately, so non-2:1 images (3840x2144)
+ * are not distorted.
  */
 export function renderPanoramaToCanvas(
   ctx: CanvasRenderingContext2D,
   canvas: HTMLCanvasElement,
-  img: HTMLImageElement,
-  dimensions: Dimensions,
-  camera: CameraState
+  img: HTMLImageElement | HTMLCanvasElement,
+  camera: CameraState,
+  verticalCoverage: number
 ): void {
-  // Prevent rendering if container or image dimensions are not ready
-  if (!dimensions.width || !dimensions.height || !img.naturalWidth || !img.naturalHeight) {
-    return;
-  }
-
   const bufferW = canvas.width;
   const bufferH = canvas.height;
-  if (bufferW <= 0 || bufferH <= 0) return;
+  const imgW = img.width;
+  const imgH = img.height;
+  if (bufferW <= 0 || bufferH <= 0 || !imgW || !imgH) return;
 
+  ctx.fillStyle = PANORAMA_BG;
+  ctx.fillRect(0, 0, bufferW, bufferH);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
 
-  const imgW = img.naturalWidth;
-  const imgH = img.naturalHeight;
+  const { hfov, vfov } = getViewFov(camera.fov, bufferW, bufferH, 'linear');
+  const pxPerDegX = imgW / 360;
+  const pxPerDegY = imgH / verticalCoverage;
 
-  // Visible horizontal degrees mapped to field of view for authentic 360 immersion
-  const visibleDegX = camera.fov;
-  const srcCropW = Math.max(10, Math.min(imgW, (visibleDegX / 360) * imgW));
-  const srcCropH = Math.max(10, Math.min(imgH, srcCropW * (bufferH / bufferW)));
+  const srcW = Math.min(imgW, hfov * pxPerDegX);
+  const srcH = Math.min(imgH, vfov * pxPerDegY);
 
-  const safeCropW = Math.floor(Math.max(10, Math.min(imgW, srcCropW)));
-  const safeCropH = Math.floor(Math.max(10, Math.min(imgH, srcCropH)));
+  const centerX = ((wrapYaw(camera.hlookat) + 180) / 360) * imgW;
+  const centerY = (0.5 - camera.vlookat / verticalCoverage) * imgH;
 
-  // Normalized spherical center coordinates
-  let centerNormX = ((camera.hlookat + 180) % 360) / 360;
-  if (centerNormX < 0) centerNormX += 1;
-  const centerNormY = Math.max(0, Math.min(1, (90 - camera.vlookat) / 180));
-
-  const srcCenterX = centerNormX * imgW;
-  const srcCenterY = centerNormY * imgH;
-
-  const srcStartX = Math.floor(srcCenterX - safeCropW / 2);
-  const safeStartY = Math.floor(Math.max(0, Math.min(imgH - safeCropH, srcCenterY - safeCropH / 2)));
+  const startY = Math.max(0, Math.min(imgH - srcH, centerY - srcH / 2));
+  let startX = (centerX - srcW / 2) % imgW;
+  if (startX < 0) startX += imgW;
 
   try {
-    // Seamless 360 degree horizontal wrap-around with strict integer pixel boundary clamping
-    if (srcStartX < 0) {
-      const wrapSrcX = Math.floor(Math.max(0, srcStartX + imgW));
-      const wrapSrcW = Math.floor(Math.min(imgW - wrapSrcX, -srcStartX));
-      const destW1 = Math.floor((wrapSrcW / safeCropW) * bufferW);
-
-      if (wrapSrcW > 0 && destW1 > 0) {
-        ctx.drawImage(img, wrapSrcX, safeStartY, wrapSrcW, safeCropH, 0, 0, destW1, bufferH);
-      }
-      const remSrcW = Math.floor(Math.min(imgW, safeCropW - wrapSrcW));
-      const remDestW = bufferW - destW1;
-      if (remSrcW > 0 && remDestW > 0) {
-        ctx.drawImage(img, 0, safeStartY, remSrcW, safeCropH, destW1, 0, remDestW, bufferH);
-      }
-    } else if (srcStartX + safeCropW > imgW) {
-      const rightPartW = Math.floor(Math.max(0, imgW - srcStartX));
-      const destW1 = Math.floor((rightPartW / safeCropW) * bufferW);
-
-      if (rightPartW > 0 && destW1 > 0) {
-        ctx.drawImage(img, srcStartX, safeStartY, rightPartW, safeCropH, 0, 0, destW1, bufferH);
-      }
-      const remSrcW = Math.floor(Math.min(imgW, safeCropW - rightPartW));
-      const remDestW = bufferW - destW1;
-      if (remSrcW > 0 && remDestW > 0) {
-        ctx.drawImage(img, 0, safeStartY, remSrcW, safeCropH, destW1, 0, remDestW, bufferH);
-      }
+    if (startX + srcW <= imgW) {
+      ctx.drawImage(img, startX, startY, srcW, srcH, 0, 0, bufferW, bufferH);
     } else {
-      const safeStartX = Math.floor(Math.max(0, Math.min(imgW - safeCropW, srcStartX)));
-      ctx.drawImage(img, safeStartX, safeStartY, safeCropW, safeCropH, 0, 0, bufferW, bufferH);
+      // Seamless wrap across the 360° seam
+      const firstW = imgW - startX;
+      const destW1 = (firstW / srcW) * bufferW;
+      ctx.drawImage(img, startX, startY, firstW, srcH, 0, 0, destW1, bufferH);
+      ctx.drawImage(img, 0, startY, srcW - firstW, srcH, destW1, 0, bufferW - destW1, bufferH);
     }
   } catch {
-    // Catch any transient canvas paint issue without interrupting the render loop
+    // Ignore transient paint errors (e.g. image evicted mid-frame)
   }
 }

@@ -3,12 +3,12 @@
 import React from 'react';
 import { Hotspot } from '@/types/project';
 import { MapPin, X, Navigation } from 'lucide-react';
+import type { ScreenPoint } from '@/lib/panorama/projection';
 
 interface HotspotOverlayProps {
   hotspots: Hotspot[];
-  hlookat: number; // Current horizontal look angle (-180 to 180)
-  vlookat: number; // Current vertical look angle (-90 to 90)
-  fov: number;     // Field of view in degrees (e.g. 75)
+  /** Projects a yaw/pitch (degrees) to container pixels. Must match the active renderer. */
+  project: (yaw: number, pitch: number) => ScreenPoint;
   containerWidth: number;
   containerHeight: number;
   activeHotspot: Hotspot | null;
@@ -17,9 +17,7 @@ interface HotspotOverlayProps {
 
 export const HotspotOverlay: React.FC<HotspotOverlayProps> = ({
   hotspots,
-  hlookat,
-  vlookat,
-  fov,
+  project,
   containerWidth,
   containerHeight,
   activeHotspot,
@@ -27,27 +25,13 @@ export const HotspotOverlay: React.FC<HotspotOverlayProps> = ({
 }) => {
   if (!containerWidth || !containerHeight) return null;
 
-  // Calculate screen coordinates from spherical yaw/pitch relative to camera lookat and fov
   const visibleHotspots = hotspots.map((hs) => {
-    let deltaYaw = hs.yaw - hlookat;
-    while (deltaYaw > 180) deltaYaw -= 360;
-    while (deltaYaw < -180) deltaYaw -= 360;
-
-    const deltaPitch = hs.pitch - vlookat;
-    const halfFovX = fov / 2;
-    const halfFovY = (fov * (containerHeight / containerWidth)) / 2;
-
-    const isVisible =
-      Math.abs(deltaYaw) <= halfFovX * 1.15 && Math.abs(deltaPitch) <= halfFovY * 1.15;
-
-    const screenX = containerWidth / 2 + (deltaYaw / halfFovX) * (containerWidth / 2);
-    const screenY = containerHeight / 2 - (deltaPitch / halfFovY) * (containerHeight / 2);
-
+    const point = project(hs.yaw, hs.pitch);
     return {
       hotspot: hs,
-      screenX,
-      screenY,
-      isVisible,
+      screenX: point.x,
+      screenY: point.y,
+      isVisible: point.visible && Number.isFinite(point.x) && Number.isFinite(point.y),
     };
   });
 
@@ -65,6 +49,7 @@ export const HotspotOverlay: React.FC<HotspotOverlayProps> = ({
               willChange: 'transform',
             }}
             className="absolute top-0 left-0 pointer-events-auto"
+            data-pano-ui
           >
             {/* Interactive Pin Marker */}
             <button
@@ -96,7 +81,10 @@ export const HotspotOverlay: React.FC<HotspotOverlayProps> = ({
 
       {/* Active Hotspot Detail Card Popover */}
       {activeHotspot && (
-        <div className="absolute bottom-6 sm:bottom-8 left-4 sm:left-8 z-30 pointer-events-auto max-w-sm sm:max-w-md animate-fade-in">
+        <div
+          className="absolute bottom-6 sm:bottom-8 left-4 sm:left-8 z-30 pointer-events-auto max-w-sm sm:max-w-md animate-fade-in"
+          data-pano-ui
+        >
           <div className="bg-white/95 backdrop-blur-xl rounded-2xl p-5 sm:p-6 border border-black/10 text-stone-900 shadow-2xl relative">
             <button
               onClick={() => onSelectHotspot(null)}

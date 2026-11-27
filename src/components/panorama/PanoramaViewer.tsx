@@ -1,17 +1,41 @@
 'use client';
 
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { Hotspot, TimeOfDay } from '@/types/project';
 import { HotspotOverlay } from '@/components/panorama/HotspotOverlay';
 import { ViewerControls } from '@/components/panorama/ViewerControls';
 import { ViewGuide } from '@/components/panorama/ViewGuide';
-import { checkKrpanoScriptAvailable, embedKrpanoViewer, removeKrpanoViewer } from '@/lib/krpano/krpano-loader';
+import {
+  buildPanoramaXml,
+  checkKrpanoScriptAvailable,
+  embedKrpanoViewer,
+  loadKrpanoPanorama,
+  removeKrpanoViewer,
+} from '@/lib/krpano/krpano-loader';
 import { KrpanoInstance } from '@/types/panorama';
-import { Loader2 } from 'lucide-react';
+import { AlertTriangle, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { KRPANO_CONTAINER_ID, DEFAULT_FOV, Dimensions } from '@/lib/panorama/types';
-import { renderPanoramaToCanvas } from '@/lib/panorama/canvas-renderer';
-import { usePanoramaTexture } from '@/lib/panorama/use-panorama-texture';
+import {
+  CameraState,
+  DEFAULT_FOV,
+  DEFAULT_VERTICAL_COVERAGE,
+  Dimensions,
+  KRPANO_CONTAINER_ID,
+  KRPANO_VIEWER_ID,
+  MAX_FOV,
+  MIN_FOV,
+} from '@/lib/panorama/types';
+import {
+  ProjectionMode,
+  ScreenPoint,
+  clamp,
+  isInFrontOfCamera,
+  sphereToScreen,
+  wrapYaw,
+} from '@/lib/panorama/projection';
+import { createPanoramaRenderer, PanoramaRenderer } from '@/lib/panorama/renderer';
+import { PANORAMA_BG } from '@/lib/panorama/canvas-renderer';
+import { textureCache, usePanoramaTexture } from '@/lib/panorama/use-panorama-texture';
 import { usePanoramaPhysics } from '@/lib/panorama/use-panorama-physics';
 import { usePanoramaGestures } from '@/lib/panorama/use-panorama-gestures';
 
@@ -23,8 +47,15 @@ interface PanoramaViewerProps {
   hotspots: Hotspot[];
   activeHotspot: Hotspot | null;
   onSelectHotspot: (hotspot: Hotspot | null) => void;
+  /** Vertical degrees the image covers (default 180 = full sphere, any image size). */
+  verticalCoverage?: number;
   className?: string;
 }
+
+type KrpanoStatus = 'checking' | 'ready' | 'unavailable';
+
+/** Caps the GPU fragment workload on large HiDPI screens. */
+const MAX_RENDER_PIXELS = 4_000_000;
 
 export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
   imageSrc,
@@ -33,153 +64,285 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
   hotspots,
   activeHotspot,
   onSelectHotspot,
+  verticalCoverage = DEFAULT_VERTICAL_COVERAGE,
   className,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const rendererRef = useRef<PanoramaRenderer | null>(null);
   const [dimensions, setDimensions] = useState<Dimensions>({ width: 0, height: 0 });
+  const [projection, setProjection] = useState<ProjectionMode>('rectilinear');
+  const [rendererFailed, setRendererFailed] = useState(false);
+  const [isAutoRotate, setIsAutoRotate] = useState(false);
 
-  // Krpano state
-  const [isKrpanoReady, setIsKrpanoReady] = useState(false);
-  const krpanoInstanceRef = useRef<KrpanoInstance | null>(null);
-  const [isAutoRotate, setIsAutoRotate] = useState<boolean>(false);
+  // krpano state
+  const [krpanoStatus, setKrpanoStatus] = useState<KrpanoStatus>('checking');
+  const [krpano, setKrpano] = useState<KrpanoInstance | null>(null);
+  const [krCamera, setKrCamera] = useState<CameraState>({ hlookat: 0, vlookat: 0, fov: DEFAULT_FOV });
+  const krPanoLoadedRef = useRef(false);
+  const isCanvasMode = krpanoStatus === 'unavailable';
 
-  // 1. Modular Physics Hook
+  const physics = usePanoramaPhysics();
   const {
     camera,
-    currentHlookatRef,
-    targetHlookatRef,
-    currentVlookatRef,
-    targetVlookatRef,
-    currentFovRef,
-    targetFovRef,
-    velocityRef,
-    isDraggingRef,
     requestRender,
-    updatePhysics,
-  } = usePanoramaPhysics(isAutoRotate);
+    getCamera,
+    step,
+    syncCamera,
+    wakeRef,
+    projectionRef,
+    coverageRef,
+    viewportRef,
+    isAutoRotateRef,
+  } = physics;
 
-  // 2. Modular Texture Hook (Off-thread GPU decode & memory cache)
-  const { isLoading, imageLoaded, textureCache } = usePanoramaTexture(imageSrc, requestRender);
+  const { loadedSrc, isLoading, hasError, retry } = usePanoramaTexture(
+    imageSrc,
+    krpanoStatus !== 'ready',
+    requestRender
+  );
 
-  const handleDeselectHotspot = React.useCallback(() => onSelectHotspot(null), [onSelectHotspot]);
+  const handleDeselectHotspot = useCallback(() => onSelectHotspot(null), [onSelectHotspot]);
 
-  // 3. Modular Gestures Hook (Mouse, pinch, wheel, keyboard, gyro)
   const gestures = usePanoramaGestures({
-    dimensions,
     containerRef,
-    currentFovRef,
-    targetFovRef,
-    targetHlookatRef,
-    targetVlookatRef,
-    velocityRef,
-    isDraggingRef,
-    requestRender,
-    onSelectHotspot: handleDeselectHotspot,
+    physics,
+    enabled: isCanvasMode,
+    onResetView: handleDeselectHotspot,
     setIsAutoRotate,
   });
 
-  // Track container dimensions and sync canvas buffer size outside render loop
+  // Keep physics inputs in sync with props/state
   useEffect(() => {
-    const updateSize = () => {
-      if (containerRef.current) {
-        const rect = containerRef.current.getBoundingClientRect();
-        if (canvasRef.current) {
-          const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
-          const w = Math.max(1, Math.round(rect.width * dpr));
-          const h = Math.max(1, Math.round(rect.height * dpr));
-          if (canvasRef.current.width !== w || canvasRef.current.height !== h) {
-            canvasRef.current.width = w;
-            canvasRef.current.height = h;
-          }
-        }
-        setDimensions({ width: rect.width, height: rect.height });
-        requestRender();
-      }
-    };
-    updateSize();
-    window.addEventListener('resize', updateSize);
-    return () => window.removeEventListener('resize', updateSize);
-  }, [requestRender]);
+    isAutoRotateRef.current = isAutoRotate;
+    requestRender();
+  }, [isAutoRotate, isAutoRotateRef, requestRender]);
 
-  // Check krpano script availability
   useEffect(() => {
-    let isMounted = true;
-    checkKrpanoScriptAvailable().then((available) => {
-      if (!isMounted) return;
-      if (available) {
-        setIsKrpanoReady(true);
-        embedKrpanoViewer({
-          target: KRPANO_CONTAINER_ID,
-          html5: 'auto',
-          vars: {
-            image: imageSrc,
-            hlookat: currentHlookatRef.current,
-            vlookat: currentVlookatRef.current,
-            fov: currentFovRef.current,
-          },
-          onready: (instance) => {
-            krpanoInstanceRef.current = instance;
-          },
-        });
+    coverageRef.current = verticalCoverage;
+    requestRender();
+  }, [verticalCoverage, coverageRef, requestRender]);
+
+  // Track container size (ResizeObserver also catches fullscreen + layout-only changes)
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const update = () => {
+      const rect = container.getBoundingClientRect();
+      const canvas = canvasRef.current;
+      if (canvas) {
+        let dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const pixels = rect.width * rect.height * dpr * dpr;
+        if (pixels > MAX_RENDER_PIXELS) dpr *= Math.sqrt(MAX_RENDER_PIXELS / pixels);
+        const w = Math.max(1, Math.round(rect.width * dpr));
+        const h = Math.max(1, Math.round(rect.height * dpr));
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
       }
+      viewportRef.current = { width: rect.width, height: rect.height };
+      setDimensions((prev) =>
+        prev.width === rect.width && prev.height === rect.height ? prev : { width: rect.width, height: rect.height }
+      );
+      requestRender();
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [isCanvasMode, viewportRef, requestRender]);
+
+  // ---------- krpano: detect, embed once, unmount cleanly ----------
+
+  useEffect(() => {
+    let mounted = true;
+    checkKrpanoScriptAvailable().then((available) => {
+      if (!mounted) return;
+      if (!available) {
+        setKrpanoStatus('unavailable');
+        return;
+      }
+      const ok = embedKrpanoViewer({
+        id: KRPANO_VIEWER_ID,
+        target: KRPANO_CONTAINER_ID,
+        xml: null,
+        html5: 'auto',
+        bgcolor: PANORAMA_BG,
+        mwheel: true,
+        onready: (instance) => {
+          if (mounted) setKrpano(instance);
+        },
+        onerror: () => {
+          if (!mounted) return;
+          removeKrpanoViewer(KRPANO_VIEWER_ID);
+          setKrpano(null);
+          setKrpanoStatus('unavailable');
+        },
+      });
+      setKrpanoStatus(ok ? 'ready' : 'unavailable');
     });
 
     return () => {
-      isMounted = false;
-      removeKrpanoViewer(KRPANO_CONTAINER_ID);
+      mounted = false;
+      removeKrpanoViewer(KRPANO_VIEWER_ID);
     };
-  }, [imageSrc, currentHlookatRef, currentVlookatRef, currentFovRef]);
+  }, []);
 
-  // On-Demand Render Loop (Runs only when dirty/animating for maximum battery savings)
+  // Load / switch panorama inside the existing krpano viewer (no re-embed)
   useEffect(() => {
-    if (isKrpanoReady || !imageLoaded || !canvasRef.current) return;
-    if (!dimensions.width || !dimensions.height) return;
+    if (!krpano) return;
+    const keepView = krPanoLoadedRef.current;
+    const cam = getCamera();
+    loadKrpanoPanorama(
+      krpano,
+      buildPanoramaXml({
+        imageUrl: imageSrc,
+        hlookat: cam.hlookat,
+        vlookat: cam.vlookat,
+        fov: cam.fov,
+        minFov: MIN_FOV,
+        maxFov: MAX_FOV,
+        verticalCoverage,
+      }),
+      keepView
+    );
+    krPanoLoadedRef.current = true;
+  }, [krpano, imageSrc, verticalCoverage, getCamera]);
 
-    let animationFrameId: number;
-    const canvas = canvasRef.current;
-    const ctx = canvas.getContext('2d', { alpha: false });
-    if (!ctx) return;
-
-    let lastSyncTime = 0;
-
-    const render = (time: number) => {
-      const img = textureCache.get(imageSrc);
-      const { shouldAnimate, newSyncTime } = updatePhysics(time, lastSyncTime);
-      lastSyncTime = newSyncTime;
-
-      if (shouldAnimate && img) {
-        renderPanoramaToCanvas(ctx, canvas, img, dimensions, {
-          hlookat: currentHlookatRef.current,
-          vlookat: currentVlookatRef.current,
-          fov: currentFovRef.current,
-        });
+  // Mirror krpano's camera into React so hotspots + zoom pill follow it
+  useEffect(() => {
+    if (!krpano) return;
+    let raf = 0;
+    let last = { h: NaN, v: NaN, f: NaN };
+    const tick = () => {
+      const h = Number(krpano.get('view.hlookat'));
+      const v = Number(krpano.get('view.vlookat'));
+      const f = Number(krpano.get('view.fov'));
+      if (
+        Number.isFinite(h) &&
+        Number.isFinite(v) &&
+        Number.isFinite(f) &&
+        (Math.abs(h - last.h) > 1e-3 || Math.abs(v - last.v) > 1e-3 || Math.abs(f - last.f) > 1e-3)
+      ) {
+        last = { h, v, f };
+        setKrCamera({ hlookat: wrapYaw(h), vlookat: v, fov: f });
       }
-
-      animationFrameId = requestAnimationFrame(render);
+      raf = requestAnimationFrame(tick);
     };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [krpano]);
 
-    animationFrameId = requestAnimationFrame(render);
-    return () => cancelAnimationFrame(animationFrameId);
-  }, [
-    isKrpanoReady,
-    imageLoaded,
-    imageSrc,
-    dimensions,
-    textureCache,
-    updatePhysics,
-    currentHlookatRef,
-    currentVlookatRef,
-    currentFovRef,
-  ]);
+  useEffect(() => {
+    krpano?.set('autorotate.enabled', isAutoRotate);
+  }, [krpano, isAutoRotate]);
 
-  const zoomMultiplier = DEFAULT_FOV / camera.fov;
+  // ---------- Built-in engine: renderer + on-demand render loop ----------
+
+  useEffect(() => {
+    if (!isCanvasMode) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const renderer = createPanoramaRenderer(canvas, requestRender);
+    if (!renderer) {
+      queueMicrotask(() => setRendererFailed(true));
+      return;
+    }
+    rendererRef.current = renderer;
+    projectionRef.current = renderer.projection;
+    queueMicrotask(() => setProjection(renderer.projection));
+
+    let raf = 0;
+    let lastTime = 0;
+    const frame = (time: number) => {
+      const dt = lastTime ? Math.min(time - lastTime, 100) : 1000 / 60;
+      lastTime = time;
+      const active = step(dt, time);
+      renderer.render(getCamera(), coverageRef.current);
+      if (active) {
+        raf = requestAnimationFrame(frame);
+      } else {
+        // Idle: stop the loop entirely and publish the exact final camera
+        raf = 0;
+        lastTime = 0;
+        syncCamera(time, true);
+      }
+    };
+    wakeRef.current = () => {
+      if (!raf) raf = requestAnimationFrame(frame);
+    };
+    requestRender();
+
+    return () => {
+      cancelAnimationFrame(raf);
+      raf = 0;
+      wakeRef.current = null;
+      renderer.dispose();
+      rendererRef.current = null;
+    };
+  }, [isCanvasMode, step, syncCamera, wakeRef, projectionRef, coverageRef, getCamera, requestRender]);
+
+  // Upload the newly loaded texture (the previous view stays visible while loading)
+  useEffect(() => {
+    if (!isCanvasMode || !loadedSrc || loadedSrc !== imageSrc) return;
+    const img = textureCache.get(loadedSrc);
+    if (!img || !rendererRef.current) return;
+    rendererRef.current.setImage(img);
+    requestRender();
+  }, [isCanvasMode, loadedSrc, imageSrc, requestRender]);
+
+  // ---------- Hotspot projection (matches whichever engine is active) ----------
+
+  const viewCamera = krpano ? krCamera : camera;
+
+  const project = useCallback(
+    (yaw: number, pitch: number): ScreenPoint => {
+      const { width, height } = dimensions;
+      if (krpano) {
+        if (!isInFrontOfCamera(yaw, pitch, krCamera)) return { x: 0, y: 0, visible: false };
+        const p = krpano.spheretoscreen(yaw, pitch);
+        const x = Number(p?.x);
+        const y = Number(p?.y);
+        return {
+          x,
+          y,
+          visible: x > -0.15 * width && x < 1.15 * width && y > -0.15 * height && y < 1.15 * height,
+        };
+      }
+      return sphereToScreen(yaw, pitch, camera, width, height, projection);
+    },
+    [krpano, krCamera, camera, dimensions, projection]
+  );
+
+  // ---------- Controls (routed to krpano when it is active) ----------
+
+  const krFov = () => Number(krpano?.get('view.fov')) || DEFAULT_FOV;
+  const onZoomIn = krpano
+    ? () => krpano.call(`zoomto(${clamp(krFov() - 12, MIN_FOV, MAX_FOV)}, smooth())`)
+    : gestures.handleZoomIn;
+  const onZoomOut = krpano
+    ? () => krpano.call(`zoomto(${clamp(krFov() + 12, MIN_FOV, MAX_FOV)}, smooth())`)
+    : gestures.handleZoomOut;
+  const onResetZoom = krpano ? () => krpano.call(`zoomto(${DEFAULT_FOV}, smooth())`) : gestures.handleResetZoom;
+  const onResetView = krpano
+    ? () => {
+        krpano.call(`lookto(0, 0, ${DEFAULT_FOV}, smooth())`);
+        handleDeselectHotspot();
+      }
+    : gestures.handleResetView;
+
+  const zoomMultiplier = DEFAULT_FOV / viewCamera.fov;
 
   return (
     <div
       ref={containerRef}
+      tabIndex={0}
+      role="application"
+      aria-label={`360° view from ${floorLabel}. Drag to look around, scroll or pinch to zoom, arrow keys to pan.`}
       className={cn(
-        'relative w-full h-full overflow-hidden bg-[#EFECE6] select-none touch-none',
+        'relative w-full h-full overflow-hidden bg-[#EFECE6] select-none touch-none outline-none',
         gestures.isFullscreen ? 'fixed inset-0 z-50' : 'min-h-[550px] sm:min-h-[640px]',
         className
       )}
@@ -187,15 +350,11 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
       onPointerMove={gestures.handlePointerMove}
       onPointerUp={gestures.handlePointerUp}
       onPointerCancel={gestures.handlePointerUp}
-      onTouchStart={gestures.handleTouchStart}
-      onTouchMove={gestures.handleTouchMove}
-      onTouchEnd={gestures.handleTouchEnd}
-      onWheel={gestures.handleWheel}
       onDoubleClick={gestures.handleDoubleClick}
     >
-      <div id={KRPANO_CONTAINER_ID} className={cn('absolute inset-0 w-full h-full', isKrpanoReady ? 'block' : 'hidden')} />
+      <div id={KRPANO_CONTAINER_ID} className={cn('absolute inset-0 w-full h-full', isCanvasMode ? 'hidden' : 'block')} />
 
-      {!isKrpanoReady && (
+      {isCanvasMode && (
         <canvas ref={canvasRef} className="absolute inset-0 w-full h-full cursor-grab active:cursor-grabbing block" />
       )}
 
@@ -203,16 +362,36 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
         <div className="absolute inset-0 bg-white/70 backdrop-blur-sm z-30 flex flex-col items-center justify-center gap-3 text-stone-900 pointer-events-none transition-opacity duration-300">
           <Loader2 className="w-8 h-8 animate-spin text-[#9E7E52]" />
           <span className="text-xs uppercase tracking-widest font-mono text-stone-700">
-            Optimizing {floorLabel} • {timeOfDay.toUpperCase()} View...
+            Loading {floorLabel} • {timeOfDay.toUpperCase()} view...
           </span>
+        </div>
+      )}
+
+      {(hasError || rendererFailed) && (
+        <div
+          className="absolute inset-0 bg-white/80 backdrop-blur-sm z-30 flex flex-col items-center justify-center gap-3 text-stone-900"
+          data-pano-ui
+        >
+          <AlertTriangle className="w-8 h-8 text-[#9E7E52]" />
+          <span className="text-sm text-stone-700 text-center px-6">
+            {rendererFailed
+              ? "Your browser can't display the 360° view."
+              : `Couldn't load the ${floorLabel} ${timeOfDay} view.`}
+          </span>
+          {!rendererFailed && (
+            <button
+              onClick={retry}
+              className="px-4 py-2 rounded-full bg-[#18191B] text-white text-xs uppercase tracking-widest cursor-pointer"
+            >
+              Try again
+            </button>
+          )}
         </div>
       )}
 
       <HotspotOverlay
         hotspots={hotspots}
-        hlookat={camera.hlookat}
-        vlookat={camera.vlookat}
-        fov={camera.fov}
+        project={project}
         containerWidth={dimensions.width}
         containerHeight={dimensions.height}
         activeHotspot={activeHotspot}
@@ -221,23 +400,20 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
 
       <ViewGuide />
 
-      <div className="absolute bottom-6 sm:bottom-8 right-4 sm:right-8 z-30 pointer-events-auto">
+      <div className="absolute bottom-6 sm:bottom-8 right-4 sm:right-8 z-30 pointer-events-auto" data-pano-ui>
         <ViewerControls
-          onZoomIn={gestures.handleZoomIn}
-          onZoomOut={gestures.handleZoomOut}
-          onResetView={gestures.handleResetView}
+          onZoomIn={onZoomIn}
+          onZoomOut={onZoomOut}
+          onResetView={onResetView}
           zoomMultiplier={zoomMultiplier}
-          onResetZoom={gestures.handleResetZoom}
+          onResetZoom={onResetZoom}
           isFullscreen={gestures.isFullscreen}
           onToggleFullscreen={gestures.handleToggleFullscreen}
           isAutoRotate={isAutoRotate}
-          onToggleAutoRotate={() => {
-            setIsAutoRotate((prev) => !prev);
-            requestRender();
-          }}
-          gyroscopeAvailable={gestures.gyroscopeAvailable}
+          onToggleAutoRotate={() => setIsAutoRotate((prev) => !prev)}
+          gyroscopeAvailable={isCanvasMode && gestures.gyroscopeAvailable}
           gyroscopeActive={gestures.gyroscopeActive}
-          onToggleGyroscope={() => gestures.setGyroscopeActive((prev) => !prev)}
+          onToggleGyroscope={gestures.toggleGyroscope}
         />
       </div>
     </div>

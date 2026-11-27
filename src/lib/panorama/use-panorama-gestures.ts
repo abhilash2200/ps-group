@@ -1,159 +1,256 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
-import { Dimensions, MIN_FOV, MAX_FOV, DEFAULT_FOV } from './types';
+import { DEFAULT_FOV } from './types';
+import { getViewFov, screenToSphere } from './projection';
+import type { PanoramaPhysics } from './use-panorama-physics';
 
 interface GestureOptions {
-  dimensions: Dimensions;
   containerRef: React.RefObject<HTMLDivElement | null>;
-  currentFovRef: React.MutableRefObject<number>;
-  targetFovRef: React.MutableRefObject<number>;
-  targetHlookatRef: React.MutableRefObject<number>;
-  targetVlookatRef: React.MutableRefObject<number>;
-  velocityRef: React.MutableRefObject<{ x: number; y: number }>;
-  isDraggingRef: React.MutableRefObject<boolean>;
-  requestRender: () => void;
-  onSelectHotspot?: () => void;
+  physics: PanoramaPhysics;
+  /** false while krpano owns input (it has its own mouse/touch/keyboard handling) */
+  enabled: boolean;
+  onResetView?: () => void;
   setIsAutoRotate: (val: boolean) => void;
 }
 
-export function usePanoramaGestures({
-  dimensions,
-  containerRef,
-  currentFovRef,
-  targetFovRef,
-  targetHlookatRef,
-  targetVlookatRef,
-  velocityRef,
-  isDraggingRef,
-  requestRender,
-  onSelectHotspot,
-  setIsAutoRotate,
-}: GestureOptions) {
-  const lastMousePosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
-  const pinchStartDistRef = useRef<number | null>(null);
-  const pinchStartFovRef = useRef<number>(DEFAULT_FOV);
+interface PointerInfo {
+  x: number;
+  y: number;
+}
 
-  const [gyroscopeAvailable, setGyroscopeAvailable] = useState<boolean>(false);
-  const [gyroscopeActive, setGyroscopeActive] = useState<boolean>(false);
-  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
-  const onSelectHotspotRef = useRef(onSelectHotspot);
+type DeviceOrientationEventWithPermission = typeof DeviceOrientationEvent & {
+  requestPermission?: () => Promise<'granted' | 'denied'>;
+};
 
+type FullscreenDocument = Document & {
+  webkitFullscreenElement?: Element | null;
+  webkitExitFullscreen?: () => Promise<void> | void;
+};
+type FullscreenElement = HTMLElement & {
+  webkitRequestFullscreen?: () => Promise<void> | void;
+};
+
+const DEG = Math.PI / 180;
+const DRAG_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '=', '-', '_', '0', 'r', 'R'];
+
+/** Elements marked data-pano-ui (hotspot pins, cards, controls) never start a drag. */
+const isUiTarget = (target: EventTarget | null) =>
+  target instanceof Element && !!target.closest('[data-pano-ui], button, a, input, select, textarea');
+
+const isEditableTarget = (target: EventTarget | null) =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+
+const getFullscreenElement = () => {
+  const doc = document as FullscreenDocument;
+  return document.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
+};
+
+/**
+ * Device orientation (intrinsic Z-X'-Y'' Euler angles) -> the yaw/pitch the
+ * back camera is pointing at. Independent of screen orientation.
+ */
+function orientationToLook(alpha: number, beta: number, gamma: number) {
+  const a = alpha * DEG;
+  const b = beta * DEG;
+  const g = gamma * DEG;
+  const x1 = -Math.sin(g);
+  const y1 = Math.cos(g) * Math.sin(b);
+  const z1 = -Math.cos(g) * Math.cos(b);
+  const x = x1 * Math.cos(a) - y1 * Math.sin(a);
+  const y = x1 * Math.sin(a) + y1 * Math.cos(a);
+  return {
+    yaw: Math.atan2(x, y) / DEG,
+    pitch: Math.asin(Math.max(-1, Math.min(1, z1))) / DEG,
+  };
+}
+
+export function usePanoramaGestures({ containerRef, physics, enabled, onResetView, setIsAutoRotate }: GestureOptions) {
+  const {
+    targetHlookatRef,
+    targetVlookatRef,
+    targetFovRef,
+    currentFovRef,
+    velocityRef,
+    isDraggingRef,
+    viewportRef,
+    projectionRef,
+    getCamera,
+    requestRender,
+  } = physics;
+
+  const pointersRef = useRef(new Map<number, PointerInfo>());
+  const lastMoveRef = useRef({ x: 0, y: 0, time: 0 });
+  const pinchRef = useRef<{ dist: number; fov: number } | null>(null);
+
+  const [gyroscopeAvailable, setGyroscopeAvailable] = useState(false);
+  const [gyroscopeActive, setGyroscopeActive] = useState(false);
+  const gyroActiveRef = useRef(false);
+  const gyroOffsetRef = useRef<number | null>(null);
+
+  const [nativeFullscreen, setNativeFullscreen] = useState(false);
+  const [pseudoFullscreen, setPseudoFullscreen] = useState(false);
+  const isFullscreen = nativeFullscreen || pseudoFullscreen;
+
+  const onResetViewRef = useRef(onResetView);
   useEffect(() => {
-    onSelectHotspotRef.current = onSelectHotspot;
+    onResetViewRef.current = onResetView;
   });
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (typeof window !== 'undefined' && 'DeviceOrientationEvent' in window) {
-        setGyroscopeAvailable(true);
-      }
-    }, 0);
-    return () => clearTimeout(timer);
-  }, []);
+  // ---------- Pointer: drag (1 pointer) + pinch (2 pointers) ----------
 
-  useEffect(() => {
-    const handleFullscreenChange = () => {
-      setIsFullscreen(!!document.fullscreenElement);
-      requestRender();
-    };
-    document.addEventListener('fullscreenchange', handleFullscreenChange);
-    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
-  }, [requestRender]);
+  const pinchDistance = () => {
+    const [a, b] = Array.from(pointersRef.current.values());
+    return Math.hypot(a.x - b.x, a.y - b.y) || 1;
+  };
 
-  // Pointer drag events
-  const handlePointerDown = (e: React.PointerEvent) => {
+  const beginDrag = (x: number, y: number) => {
     isDraggingRef.current = true;
-    lastMousePosRef.current = { x: e.clientX, y: e.clientY };
+    lastMoveRef.current = { x, y, time: performance.now() };
     velocityRef.current = { x: 0, y: 0 };
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!enabled || isUiTarget(e.target)) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // pointer may already be gone
+    }
+    e.currentTarget.focus({ preventScroll: true });
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     setIsAutoRotate(false);
-    requestRender();
-  };
 
-  const handlePointerMove = (e: React.PointerEvent) => {
-    if (!isDraggingRef.current || !dimensions.width) return;
-    const deltaX = e.clientX - lastMousePosRef.current.x;
-    const deltaY = e.clientY - lastMousePosRef.current.y;
-    lastMousePosRef.current = { x: e.clientX, y: e.clientY };
-
-    const degX = -(deltaX / dimensions.width) * currentFovRef.current;
-    const degY = (deltaY / dimensions.height) * ((currentFovRef.current * dimensions.height) / dimensions.width);
-
-    velocityRef.current = { x: degX * 0.75, y: degY * 0.75 };
-    targetHlookatRef.current += degX;
-    targetVlookatRef.current = Math.max(-50, Math.min(50, targetVlookatRef.current + degY));
-    requestRender();
-  };
-
-  const handlePointerUp = () => {
-    isDraggingRef.current = false;
-    requestRender();
-  };
-
-  // Pinch to zoom for touchscreens
-  const handleTouchStart = (e: React.TouchEvent) => {
-    if (e.touches.length === 2) {
-      pinchStartDistRef.current = Math.hypot(
-        e.touches[0].clientX - e.touches[1].clientX,
-        e.touches[0].clientY - e.touches[1].clientY
-      );
-      pinchStartFovRef.current = targetFovRef.current;
-      requestRender();
+    if (pointersRef.current.size === 1) {
+      beginDrag(e.clientX, e.clientY);
+    } else if (pointersRef.current.size === 2) {
+      // Second finger: switch from drag to pinch
+      isDraggingRef.current = false;
+      velocityRef.current = { x: 0, y: 0 };
+      pinchRef.current = { dist: pinchDistance(), fov: targetFovRef.current };
     }
+    requestRender();
   };
 
-  const handleTouchMove = (e: React.TouchEvent) => {
-    if (e.touches.length === 2 && pinchStartDistRef.current !== null) {
-      const currentDist = Math.hypot(
-        e.touches[0].clientX - e.touches[1].clientX,
-        e.touches[0].clientY - e.touches[1].clientY
-      );
-      const scale = pinchStartDistRef.current / currentDist;
-      targetFovRef.current = Math.max(MIN_FOV, Math.min(MAX_FOV, pinchStartFovRef.current * scale));
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const pointer = pointersRef.current.get(e.pointerId);
+    if (!pointer) return;
+    pointer.x = e.clientX;
+    pointer.y = e.clientY;
+
+    if (pointersRef.current.size >= 2 && pinchRef.current) {
+      targetFovRef.current = pinchRef.current.fov * (pinchRef.current.dist / pinchDistance());
       requestRender();
+      return;
     }
-  };
+    if (!isDraggingRef.current) return;
 
-  const handleTouchEnd = () => {
-    pinchStartDistRef.current = null;
+    const { width, height } = viewportRef.current;
+    if (!width || !height) return;
+    const now = performance.now();
+    const last = lastMoveRef.current;
+    const dx = e.clientX - last.x;
+    const dy = e.clientY - last.y;
+    const dt = Math.max(1, now - last.time);
+    lastMoveRef.current = { x: e.clientX, y: e.clientY, time: now };
+
+    const { hfov, vfov } = getViewFov(currentFovRef.current, width, height, projectionRef.current);
+    const degX = -(dx / width) * hfov;
+    const degY = (dy / height) * vfov;
+
+    if (gyroActiveRef.current) {
+      // In gyro mode, horizontal drag re-centres the heading; pitch follows the device
+      gyroOffsetRef.current = (gyroOffsetRef.current ?? 0) + degX;
+      targetHlookatRef.current += degX;
+    } else {
+      targetHlookatRef.current += degX;
+      targetVlookatRef.current += degY;
+      // Smoothed release velocity (deg/ms), same sign as the movement
+      const v = velocityRef.current;
+      v.x = v.x * 0.4 + (degX / dt) * 0.75 * 0.6;
+      v.y = v.y * 0.4 + (degY / dt) * 0.75 * 0.6;
+    }
     requestRender();
   };
 
-  // Smooth wheel zoom
-  const handleWheel = (e: React.WheelEvent) => {
-    e.preventDefault();
-    const zoomFactor = e.deltaY > 0 ? 1.08 : 0.92;
-    targetFovRef.current = Math.max(MIN_FOV, Math.min(MAX_FOV, targetFovRef.current * zoomFactor));
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!pointersRef.current.has(e.pointerId)) return;
+    pointersRef.current.delete(e.pointerId);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // already released
+    }
+
+    if (pointersRef.current.size === 1) {
+      // Pinch ended with one finger still down: continue dragging from it
+      pinchRef.current = null;
+      const [remaining] = Array.from(pointersRef.current.values());
+      beginDrag(remaining.x, remaining.y);
+    } else if (pointersRef.current.size === 0) {
+      pinchRef.current = null;
+      isDraggingRef.current = false;
+      // Pointer held still before release, or gyro mode: no inertia fling
+      if (performance.now() - lastMoveRef.current.time > 80 || gyroActiveRef.current) {
+        velocityRef.current = { x: 0, y: 0 };
+      }
+    }
     requestRender();
   };
 
-  // Double click to zoom into point
-  const handleDoubleClick = (e: React.MouseEvent) => {
+  // ---------- Double click: zoom into the clicked point ----------
+
+  const handleDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!enabled || isUiTarget(e.target)) return;
     if (targetFovRef.current <= 45) {
       targetFovRef.current = DEFAULT_FOV;
     } else {
-      targetFovRef.current = 32;
-      if (dimensions.width && dimensions.height) {
-        const rect = containerRef.current?.getBoundingClientRect();
-        if (rect) {
-          const clickNormX = (e.clientX - rect.left) / dimensions.width - 0.5;
-          const clickNormY = (e.clientY - rect.top) / dimensions.height - 0.5;
-          targetHlookatRef.current += clickNormX * currentFovRef.current;
-          targetVlookatRef.current = Math.max(
-            -50,
-            Math.min(50, targetVlookatRef.current - clickNormY * currentFovRef.current)
-          );
-        }
+      const rect = e.currentTarget.getBoundingClientRect();
+      const { width, height } = viewportRef.current;
+      if (width && height) {
+        const point = screenToSphere(
+          e.clientX - rect.left,
+          e.clientY - rect.top,
+          getCamera(),
+          width,
+          height,
+          projectionRef.current
+        );
+        targetHlookatRef.current = point.yaw;
+        targetVlookatRef.current = point.pitch;
       }
+      targetFovRef.current = 32;
     }
+    velocityRef.current = { x: 0, y: 0 };
     requestRender();
   };
 
+  // ---------- Wheel (native, non-passive so the page doesn't scroll) ----------
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || !enabled) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+      const delta = Math.max(-150, Math.min(150, e.deltaY * unit));
+      targetFovRef.current *= Math.exp(delta * 0.0015);
+      requestRender();
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [containerRef, enabled, targetFovRef, requestRender]);
+
+  // ---------- Buttons ----------
+
   const handleZoomIn = useCallback(() => {
-    targetFovRef.current = Math.max(MIN_FOV, targetFovRef.current - 12);
+    targetFovRef.current -= 12;
     requestRender();
   }, [targetFovRef, requestRender]);
 
   const handleZoomOut = useCallback(() => {
-    targetFovRef.current = Math.min(MAX_FOV, targetFovRef.current + 12);
+    targetFovRef.current += 12;
     requestRender();
   }, [targetFovRef, requestRender]);
 
@@ -162,7 +259,8 @@ export function usePanoramaGestures({
     targetVlookatRef.current = 0;
     targetFovRef.current = DEFAULT_FOV;
     velocityRef.current = { x: 0, y: 0 };
-    onSelectHotspotRef.current?.();
+    if (gyroActiveRef.current) gyroOffsetRef.current = null; // re-anchor heading
+    onResetViewRef.current?.();
     requestRender();
   }, [targetHlookatRef, targetVlookatRef, targetFovRef, velocityRef, requestRender]);
 
@@ -171,55 +269,160 @@ export function usePanoramaGestures({
     requestRender();
   }, [targetFovRef, requestRender]);
 
+  // ---------- Keyboard (only while the viewer has focus) ----------
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || !enabled) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      // Leave browser shortcuts (Cmd/Ctrl +/-/0) and form fields alone
+      if (e.metaKey || e.ctrlKey || e.altKey || isEditableTarget(e.target)) return;
+      if (!DRAG_KEYS.includes(e.key)) return;
+      e.preventDefault();
+      setIsAutoRotate(false);
+      switch (e.key) {
+        case 'ArrowLeft':
+          targetHlookatRef.current -= 8;
+          break;
+        case 'ArrowRight':
+          targetHlookatRef.current += 8;
+          break;
+        case 'ArrowUp':
+          targetVlookatRef.current += 6;
+          break;
+        case 'ArrowDown':
+          targetVlookatRef.current -= 6;
+          break;
+        case '+':
+        case '=':
+          targetFovRef.current -= 8;
+          break;
+        case '-':
+        case '_':
+          targetFovRef.current += 8;
+          break;
+        default:
+          handleResetView();
+          return;
+      }
+      requestRender();
+    };
+    el.addEventListener('keydown', onKeyDown);
+    return () => el.removeEventListener('keydown', onKeyDown);
+  }, [containerRef, enabled, targetHlookatRef, targetVlookatRef, targetFovRef, handleResetView, requestRender, setIsAutoRotate]);
+
+  // ---------- Fullscreen (native, webkit, or CSS fallback for iPhone) ----------
+
+  useEffect(() => {
+    const onChange = () => {
+      setNativeFullscreen(!!containerRef.current && getFullscreenElement() === containerRef.current);
+      requestRender();
+    };
+    document.addEventListener('fullscreenchange', onChange);
+    document.addEventListener('webkitfullscreenchange', onChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onChange);
+      document.removeEventListener('webkitfullscreenchange', onChange);
+    };
+  }, [containerRef, requestRender]);
+
+  useEffect(() => {
+    if (!pseudoFullscreen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPseudoFullscreen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [pseudoFullscreen]);
+
   const handleToggleFullscreen = () => {
-    if (!containerRef.current) return;
-    if (!document.fullscreenElement) {
-      containerRef.current.requestFullscreen?.().catch(() => {});
-    } else {
-      document.exitFullscreen?.().catch(() => {});
+    const el = containerRef.current as FullscreenElement | null;
+    if (!el) return;
+    const doc = document as FullscreenDocument;
+
+    if (nativeFullscreen) {
+      const exit = document.exitFullscreen?.bind(document) ?? doc.webkitExitFullscreen?.bind(doc);
+      Promise.resolve(exit?.()).catch(() => {});
+      return;
     }
+    if (pseudoFullscreen) {
+      setPseudoFullscreen(false);
+      return;
+    }
+    const request = el.requestFullscreen?.bind(el) ?? el.webkitRequestFullscreen?.bind(el);
+    if (!request) {
+      setPseudoFullscreen(true);
+      return;
+    }
+    Promise.resolve(request()).catch(() => setPseudoFullscreen(true));
   };
 
-  // Keyboard navigation
+  // ---------- Gyroscope ----------
+
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '=', '-', '_', '0'].includes(e.key)) {
-        e.preventDefault();
+    // Only offer gyro on touch devices; desktop browsers expose the API without a sensor
+    const timer = setTimeout(() => {
+      const coarse = window.matchMedia?.('(pointer: coarse)').matches;
+      setGyroscopeAvailable(enabled && !!coarse && 'DeviceOrientationEvent' in window);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [enabled]);
+
+  const toggleGyroscope = useCallback(async () => {
+    if (gyroscopeActive) {
+      setGyroscopeActive(false);
+      return;
+    }
+    // iOS 13+ requires an explicit permission request from a user gesture
+    const DOE = window.DeviceOrientationEvent as DeviceOrientationEventWithPermission | undefined;
+    if (DOE && typeof DOE.requestPermission === 'function') {
+      try {
+        if ((await DOE.requestPermission()) !== 'granted') return;
+      } catch {
+        return;
       }
-      if (e.key === 'ArrowLeft') {
-        targetHlookatRef.current -= 8;
-        requestRender();
-      } else if (e.key === 'ArrowRight') {
-        targetHlookatRef.current += 8;
-        requestRender();
-      } else if (e.key === 'ArrowUp') {
-        targetVlookatRef.current = Math.min(50, targetVlookatRef.current + 6);
-        requestRender();
-      } else if (e.key === 'ArrowDown') {
-        targetVlookatRef.current = Math.max(-50, targetVlookatRef.current - 6);
-        requestRender();
-      } else if (e.key === '+' || e.key === '=') {
-        targetFovRef.current = Math.max(MIN_FOV, targetFovRef.current - 8);
-        requestRender();
-      } else if (e.key === '-' || e.key === '_') {
-        targetFovRef.current = Math.min(MAX_FOV, targetFovRef.current + 8);
-        requestRender();
-      } else if (e.key === '0' || e.key.toLowerCase() === 'r') {
-        handleResetView();
+    }
+    setGyroscopeActive(true);
+  }, [gyroscopeActive]);
+
+  useEffect(() => {
+    if (!gyroscopeActive || !enabled) return;
+    gyroActiveRef.current = true;
+    gyroOffsetRef.current = null;
+    velocityRef.current = { x: 0, y: 0 };
+    setIsAutoRotate(false);
+    let received = false;
+
+    const onOrientation = (e: DeviceOrientationEvent) => {
+      if (e.alpha == null || e.beta == null || e.gamma == null) return;
+      received = true;
+      const { yaw, pitch } = orientationToLook(e.alpha, e.beta, e.gamma);
+      if (gyroOffsetRef.current === null) {
+        // Anchor: keep the current heading when gyro is switched on
+        gyroOffsetRef.current = getCamera().hlookat - yaw;
       }
+      targetHlookatRef.current = yaw + gyroOffsetRef.current;
+      targetVlookatRef.current = pitch;
+      requestRender();
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [targetHlookatRef, targetVlookatRef, targetFovRef, handleResetView, requestRender]);
+
+    window.addEventListener('deviceorientation', onOrientation);
+    // No sensor data arriving -> the device has no gyroscope; turn the mode back off
+    const timeout = setTimeout(() => {
+      if (!received) setGyroscopeActive(false);
+    }, 1500);
+
+    return () => {
+      gyroActiveRef.current = false;
+      clearTimeout(timeout);
+      window.removeEventListener('deviceorientation', onOrientation);
+    };
+  }, [gyroscopeActive, enabled, getCamera, targetHlookatRef, targetVlookatRef, velocityRef, requestRender, setIsAutoRotate]);
 
   return {
     handlePointerDown,
     handlePointerMove,
     handlePointerUp,
-    handleTouchStart,
-    handleTouchMove,
-    handleTouchEnd,
-    handleWheel,
     handleDoubleClick,
     handleZoomIn,
     handleZoomOut,
@@ -227,8 +430,8 @@ export function usePanoramaGestures({
     handleResetZoom,
     handleToggleFullscreen,
     gyroscopeAvailable,
-    gyroscopeActive,
-    setGyroscopeActive,
+    gyroscopeActive: gyroscopeActive && enabled,
+    toggleGyroscope,
     isFullscreen,
   };
 }

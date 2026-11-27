@@ -33,8 +33,13 @@ export interface KrpanoInstance {
 }
 
 export interface KrpanoEmbedOptions {
-  xml?: string;
+  /** null = start empty and load the panorama later via loadxml() */
+  xml?: string | null;
+  /** viewer id, used by removepano() */
+  id?: string;
   target: string;
+  bgcolor?: string;
+  mwheel?: boolean;
   html5?: 'auto' | 'only' | 'prefer';
   vars?: Record<string, string | number | boolean>;
   passQueryParameters?: boolean;
