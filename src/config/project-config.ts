@@ -36,27 +36,27 @@ export const projectConfig: ProjectConfig = {
       hotspots: [
         {
           id: "hs-marina",
-          name: "Marina Promenade & Yacht Club",
+          name: "Science City",
           category: "Harbor",
           description:
             "A vibrant waterfront promenade lined with Michelin-starred dining, private marina berths, and lush palms.",
           distance: "420 meters",
-          yaw: -35,
-          pitch: -14,
+          yaw: -47.3,
+          pitch: -2.6,
         },
         {
           id: "hs-financial",
-          name: "International Financial District",
+          name: "Hotel ITC",
           category: "Landmark",
           description:
             "The glistening high-density skyline of international banks, modern glass towers, and cultural plazas.",
           distance: "1.2 km",
-          yaw: -85,
-          pitch: 5,
+          yaw: -123.4,
+          pitch: 8,
         },
         {
           id: "hs-arts",
-          name: "National Centre for Performing Arts",
+          name: "Science City Lake",
           category: "Culture",
           description:
             "An award-winning sculptured glass auditorium hosting world-class philharmonics and opera performances.",

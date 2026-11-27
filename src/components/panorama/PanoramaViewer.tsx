@@ -6,6 +6,7 @@ import { HotspotOverlay } from '@/components/panorama/HotspotOverlay';
 import { ControlsPanel, ViewerControls } from '@/components/panorama/ViewerControls';
 import { Compass, CompassProps } from '@/components/panorama/Compass';
 import { ViewGuide } from '@/components/panorama/ViewGuide';
+import { HotspotPicker, PickedPoint, usePickMode } from '@/components/panorama/HotspotPicker';
 import {
   KRPANO_ENABLED,
   buildPanoramaXml,
@@ -32,6 +33,7 @@ import {
   clamp,
   getViewFov,
   isInFrontOfCamera,
+  screenToSphere,
   sphereToScreen,
   wrapYaw,
 } from '@/lib/panorama/projection';
@@ -160,17 +162,30 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
   }, [hotspots, requestRender]);
 
   /** Writes each pin's transform directly (no React render). */
+  // Hotspot picker (?pick): its markers are positioned like pins
+  const pickMode = usePickMode();
+  const [picks, setPicks] = useState<PickedPoint[]>([]);
+  const picksRef = useRef<PickedPoint[]>([]);
+  const pointerDownAtRef = useRef<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    picksRef.current = picks;
+    pinsDirtyRef.current = true;
+    requestRender();
+  }, [picks, requestRender]);
+
   const positionPins = useCallback((project: (yaw: number, pitch: number) => ScreenPoint) => {
     pinsDirtyRef.current = false;
-    for (const h of hotspotsRef.current) {
-      const el = pinElsRef.current.get(h.id);
-      if (!el) continue;
-      const p = project(h.yaw, h.pitch);
+    const place = (id: string, yaw: number, pitch: number) => {
+      const el = pinElsRef.current.get(id);
+      if (!el) return;
+      const p = project(yaw, pitch);
       const visible = p.visible && Number.isFinite(p.x) && Number.isFinite(p.y);
       if (visible) el.style.transform = `translate3d(${p.x}px, ${p.y}px, 0) translate(-50%, -50%)`;
       const flag = visible ? 'true' : 'false';
       if (el.dataset.visible !== flag) el.dataset.visible = flag;
-    }
+    };
+    for (const h of hotspotsRef.current) place(h.id, h.yaw, h.pitch);
+    for (const p of picksRef.current) place(p.id, p.yaw, p.pitch);
   }, []);
 
   const handleDeselectHotspot = useCallback(() => onSelectHotspot(null), [onSelectHotspot]);
@@ -498,6 +513,27 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
   }, [gestures.isFullscreen]);
   const controlsHidden = gestures.isFullscreen && uiIdle && !openPanel;
 
+  /** Picker: a click (not a drag, not a double-click) records the yaw/pitch under the cursor. */
+  const handlePickClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!pickMode || e.detail > 1) return;
+    if (e.target instanceof Element && e.target.closest('[data-pano-ui]')) return;
+    const down = pointerDownAtRef.current;
+    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return; // it was a drag
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    let point: { yaw: number; pitch: number };
+    if (krpano) {
+      const p = krpano.screentosphere(x, y);
+      point = { yaw: wrapYaw(Number(p.x)), pitch: Number(p.y) };
+    } else {
+      const { width, height } = viewportRef.current;
+      point = screenToSphere(x, y, getCamera(), width, height, projectionRef.current);
+    }
+    if (!Number.isFinite(point.yaw) || !Number.isFinite(point.pitch)) return;
+    setPicks((prev) => [...prev, { id: `pick-${Date.now()}`, ...point }]);
+  };
+
   return (
     <div
       ref={containerRef}
@@ -514,6 +550,10 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
       onPointerUp={gestures.handlePointerUp}
       onPointerCancel={gestures.handlePointerUp}
       onDoubleClick={gestures.handleDoubleClick}
+      onPointerDownCapture={(e) => {
+        pointerDownAtRef.current = { x: e.clientX, y: e.clientY };
+      }}
+      onClick={handlePickClick}
     >
       <div id={KRPANO_CONTAINER_ID} className={cn('absolute inset-0 w-full h-full', isCanvasMode ? 'hidden' : 'block')} />
 
@@ -568,7 +608,17 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
         registerPin={registerPin}
       />
 
-      <ViewGuide />
+      {pickMode ? (
+        <HotspotPicker
+          store={cameraStore}
+          picks={picks}
+          onRemove={(id) => setPicks((prev) => prev.filter((p) => p.id !== id))}
+          onClear={() => setPicks([])}
+          registerPin={registerPin}
+        />
+      ) : (
+        <ViewGuide />
+      )}
 
       <div
         className={cn(

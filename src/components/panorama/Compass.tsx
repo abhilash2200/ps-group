@@ -18,9 +18,15 @@ export interface CompassProps {
 const DIRECTIONS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const DEG = Math.PI / 180;
 
+/**
+ * Rounded to 0.01 so server (Node) and browser render identical SVG attributes.
+ * Math.sin/cos may differ in the last digit between engines, which causes a
+ * hydration mismatch if the raw float is rendered.
+ */
+const round2 = (n: number) => Math.round(n * 100) / 100 + 0; // `+ 0` turns -0 into 0
 const polar = (angleDeg: number, r: number) => ({
-  x: r * Math.sin(angleDeg * DEG),
-  y: -r * Math.cos(angleDeg * DEG),
+  x: round2(r * Math.sin(angleDeg * DEG)),
+  y: round2(-r * Math.cos(angleDeg * DEG)),
 });
 
 /**
