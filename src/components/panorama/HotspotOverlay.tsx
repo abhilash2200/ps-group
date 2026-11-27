@@ -3,58 +3,45 @@
 import React from 'react';
 import { Hotspot } from '@/types/project';
 import { MapPin, X, Navigation } from 'lucide-react';
-import type { ScreenPoint } from '@/lib/panorama/projection';
 
 interface HotspotOverlayProps {
   hotspots: Hotspot[];
-  /** Projects a yaw/pitch (degrees) to container pixels. Must match the active renderer. */
-  project: (yaw: number, pitch: number) => ScreenPoint;
-  containerWidth: number;
-  containerHeight: number;
   activeHotspot: Hotspot | null;
   onSelectHotspot: (hotspot: Hotspot | null) => void;
+  /**
+   * Pins are positioned imperatively by the render loop every frame (no React
+   * re-render), so they stay locked to the panorama while dragging.
+   */
+  registerPin: (id: string, el: HTMLDivElement | null) => void;
 }
 
-export const HotspotOverlay: React.FC<HotspotOverlayProps> = ({
+const HotspotOverlayImpl: React.FC<HotspotOverlayProps> = ({
   hotspots,
-  project,
-  containerWidth,
-  containerHeight,
   activeHotspot,
   onSelectHotspot,
+  registerPin,
 }) => {
-  if (!containerWidth || !containerHeight) return null;
-
-  const visibleHotspots = hotspots.map((hs) => {
-    const point = project(hs.yaw, hs.pitch);
-    return {
-      hotspot: hs,
-      screenX: point.x,
-      screenY: point.y,
-      isVisible: point.visible && Number.isFinite(point.x) && Number.isFinite(point.y),
-    };
-  });
-
   return (
     <div className="absolute inset-0 pointer-events-none overflow-hidden z-20">
-      {visibleHotspots.map(({ hotspot, screenX, screenY, isVisible }) => {
-        if (!isVisible) return null;
+      {hotspots.map((hotspot) => {
         const isActive = activeHotspot?.id === hotspot.id;
 
         return (
           <div
             key={hotspot.id}
-            style={{
-              transform: `translate3d(${Math.round(screenX)}px, ${Math.round(screenY)}px, 0) translate(-50%, -50%)`,
-              willChange: 'transform',
+            ref={(el) => {
+              registerPin(hotspot.id, el);
+              return () => registerPin(hotspot.id, null);
             }}
-            className="absolute top-0 left-0 pointer-events-auto"
+            data-visible="false"
+            style={{ willChange: 'transform' }}
+            className="absolute top-0 left-0 pointer-events-auto transition-opacity duration-300 data-[visible=false]:opacity-0 data-[visible=false]:pointer-events-none"
             data-pano-ui
           >
             {/* Interactive Pin Marker */}
             <button
               onClick={() => onSelectHotspot(isActive ? null : hotspot)}
-              className="pano-fade-in group relative flex items-center justify-center p-2 rounded-full cursor-pointer focus:outline-none"
+              className="group relative flex items-center justify-center p-2 rounded-full cursor-pointer focus:outline-none"
               aria-label={`View landmark ${hotspot.name}`}
             >
               {/* Radar pulse aura */}
@@ -121,3 +108,5 @@ export const HotspotOverlay: React.FC<HotspotOverlayProps> = ({
     </div>
   );
 };
+
+export const HotspotOverlay = React.memo(HotspotOverlayImpl);

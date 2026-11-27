@@ -24,6 +24,8 @@ export interface Floor {
   elevation: string; // e.g. "38m / 125ft"
   subtitle: string;
   views: FloorViews;
+  /** Small (~1280px) versions of `views`, shown instantly while the full image loads. */
+  previews?: FloorViews;
   hotspots: Hotspot[];
 }
 

@@ -3,7 +3,7 @@
 import React from 'react';
 import { Hotspot } from '@/types/project';
 
-interface CompassProps {
+export interface CompassProps {
   /** Current camera yaw (degrees) */
   heading: number;
   /** Panorama yaw that points to true north */

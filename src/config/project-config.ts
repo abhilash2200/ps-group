@@ -28,6 +28,11 @@ export const projectConfig: ProjectConfig = {
         sunset: "/panoramas/floor-20/evening.webp",
         night: "/panoramas/floor-20/night.webp",
       },
+      previews: {
+        day: "/panoramas/floor-20/day-preview.webp",
+        sunset: "/panoramas/floor-20/evening-preview.webp",
+        night: "/panoramas/floor-20/night-preview.webp",
+      },
       hotspots: [
         {
           id: "hs-marina",
@@ -81,6 +86,11 @@ export const projectConfig: ProjectConfig = {
         day: "/panoramas/floor-40/day.webp",
         sunset: "/panoramas/floor-40/evening.webp",
         night: "/panoramas/floor-40/night.webp",
+      },
+      previews: {
+        day: "/panoramas/floor-40/day-preview.webp",
+        sunset: "/panoramas/floor-40/evening-preview.webp",
+        night: "/panoramas/floor-40/night-preview.webp",
       },
       hotspots: [
         {

@@ -4,7 +4,7 @@ import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { Hotspot, TimeOfDay } from '@/types/project';
 import { HotspotOverlay } from '@/components/panorama/HotspotOverlay';
 import { ControlsPanel, ViewerControls } from '@/components/panorama/ViewerControls';
-import { Compass } from '@/components/panorama/Compass';
+import { Compass, CompassProps } from '@/components/panorama/Compass';
 import { ViewGuide } from '@/components/panorama/ViewGuide';
 import {
   KRPANO_ENABLED,
@@ -18,7 +18,6 @@ import { KrpanoInstance } from '@/types/panorama';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
-  CameraState,
   DEFAULT_FOV,
   DEFAULT_VERTICAL_COVERAGE,
   Dimensions,
@@ -36,14 +35,17 @@ import {
   sphereToScreen,
   wrapYaw,
 } from '@/lib/panorama/projection';
+import { CameraStore, useCamera } from '@/lib/panorama/camera-store';
 import { createPanoramaRenderer, PanoramaRenderer } from '@/lib/panorama/renderer';
 import { PANORAMA_BG } from '@/lib/panorama/canvas-renderer';
-import { textureCache, usePanoramaTexture } from '@/lib/panorama/use-panorama-texture';
+import { getTexture, hasFullTexture, usePanoramaTexture } from '@/lib/panorama/use-panorama-texture';
 import { usePanoramaPhysics } from '@/lib/panorama/use-panorama-physics';
 import { usePanoramaGestures } from '@/lib/panorama/use-panorama-gestures';
 
 interface PanoramaViewerProps {
   imageSrc: string;
+  /** Small (~50KB) version of imageSrc, shown instantly on first load. */
+  previewSrc?: string;
   floorLabel: string;
   elevation: string;
   timeOfDay: TimeOfDay;
@@ -65,6 +67,7 @@ type KrpanoStatus = 'checking' | 'ready' | 'unavailable';
 const FADE_FIRST_LOAD_MS = 700;
 const FADE_TIME_OF_DAY_MS = 1600;
 const FADE_FLOOR_MS = 1100;
+const FADE_SHARPEN_MS = 450; // preview -> full resolution of the same view
 
 /**
  * Caps the GPU workload on very large screens. 4K (3840x2160) so fullscreen on
@@ -72,8 +75,25 @@ const FADE_FLOOR_MS = 1100;
  */
 const MAX_RENDER_PIXELS = 3840 * 2160;
 
+/** Compass that subscribes to the camera store (re-renders on its own, not the viewer). */
+const LiveCompass: React.FC<
+  Omit<CompassProps, 'heading' | 'hfov'> & { store: CameraStore; width: number; height: number; mode: ProjectionMode }
+> = ({ store, width, height, mode, ...props }) => {
+  const camera = useCamera(store);
+  return <Compass {...props} heading={camera.hlookat} hfov={getViewFov(camera.fov, width, height, mode).hfov} />;
+};
+
+/** Controls that subscribe to the camera store for the live zoom value. */
+const LiveViewerControls: React.FC<
+  Omit<React.ComponentProps<typeof ViewerControls>, 'fov'> & { store: CameraStore }
+> = ({ store, ...props }) => {
+  const { fov } = useCamera(store);
+  return <ViewerControls {...props} fov={fov} />;
+};
+
 export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
   imageSrc,
+  previewSrc,
   floorLabel,
   timeOfDay,
   hotspots,
@@ -97,13 +117,12 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
   // krpano state
   const [krpanoStatus, setKrpanoStatus] = useState<KrpanoStatus>(KRPANO_ENABLED ? 'checking' : 'unavailable');
   const [krpano, setKrpano] = useState<KrpanoInstance | null>(null);
-  const [krCamera, setKrCamera] = useState<CameraState>({ hlookat: 0, vlookat: 0, fov: DEFAULT_FOV });
   const krPanoLoadedRef = useRef(false);
   const isCanvasMode = krpanoStatus === 'unavailable';
 
   const physics = usePanoramaPhysics();
   const {
-    camera,
+    cameraStore,
     requestRender,
     getCamera,
     step,
@@ -117,11 +136,42 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
     flyTo,
   } = physics;
 
-  const { loadedSrc, isLoading, hasError, retry } = usePanoramaTexture(
-    imageSrc,
-    krpanoStatus !== 'ready',
-    requestRender
-  );
+  const { loadedSrc, isLoading, hasError, retry, displayUrl, displayIsPreview } = usePanoramaTexture({
+    src: imageSrc,
+    previewSrc,
+    enabled: krpanoStatus !== 'ready',
+    onLoaded: requestRender,
+  });
+
+  // ---------- Hotspot pins: positioned imperatively, every frame ----------
+
+  const pinElsRef = useRef(new Map<string, HTMLDivElement>());
+  const hotspotsRef = useRef(hotspots);
+  const pinsDirtyRef = useRef(true);
+  const registerPin = useCallback((id: string, el: HTMLDivElement | null) => {
+    if (el) pinElsRef.current.set(id, el);
+    else pinElsRef.current.delete(id);
+    pinsDirtyRef.current = true;
+  }, []);
+  useEffect(() => {
+    hotspotsRef.current = hotspots;
+    pinsDirtyRef.current = true;
+    requestRender();
+  }, [hotspots, requestRender]);
+
+  /** Writes each pin's transform directly (no React render). */
+  const positionPins = useCallback((project: (yaw: number, pitch: number) => ScreenPoint) => {
+    pinsDirtyRef.current = false;
+    for (const h of hotspotsRef.current) {
+      const el = pinElsRef.current.get(h.id);
+      if (!el) continue;
+      const p = project(h.yaw, h.pitch);
+      const visible = p.visible && Number.isFinite(p.x) && Number.isFinite(p.y);
+      if (visible) el.style.transform = `translate3d(${p.x}px, ${p.y}px, 0) translate(-50%, -50%)`;
+      const flag = visible ? 'true' : 'false';
+      if (el.dataset.visible !== flag) el.dataset.visible = flag;
+    }
+  }, []);
 
   const handleDeselectHotspot = useCallback(() => onSelectHotspot(null), [onSelectHotspot]);
 
@@ -233,7 +283,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
     krPanoLoadedRef.current = true;
   }, [krpano, imageSrc, verticalCoverage, getCamera]);
 
-  // Mirror krpano's camera into React so hotspots + zoom pill follow it
+  // Mirror krpano's camera: pins every frame, compass/zoom via the camera store
   useEffect(() => {
     if (!krpano) return;
     let raf = 0;
@@ -242,20 +292,29 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
       const h = Number(krpano.get('view.hlookat'));
       const v = Number(krpano.get('view.vlookat'));
       const f = Number(krpano.get('view.fov'));
-      if (
-        Number.isFinite(h) &&
-        Number.isFinite(v) &&
-        Number.isFinite(f) &&
-        (Math.abs(h - last.h) > 1e-3 || Math.abs(v - last.v) > 1e-3 || Math.abs(f - last.f) > 1e-3)
-      ) {
+      const changed = Math.abs(h - last.h) > 1e-3 || Math.abs(v - last.v) > 1e-3 || Math.abs(f - last.f) > 1e-3;
+      if (Number.isFinite(h) && Number.isFinite(v) && Number.isFinite(f) && (changed || pinsDirtyRef.current)) {
         last = { h, v, f };
-        setKrCamera({ hlookat: wrapYaw(h), vlookat: v, fov: f });
+        const cam = { hlookat: wrapYaw(h), vlookat: v, fov: f };
+        cameraStore.set(cam);
+        const { width, height } = viewportRef.current;
+        positionPins((yaw, pitch) => {
+          if (!isInFrontOfCamera(yaw, pitch, cam)) return { x: 0, y: 0, visible: false };
+          const p = krpano.spheretoscreen(yaw, pitch);
+          const x = Number(p?.x);
+          const y = Number(p?.y);
+          return {
+            x,
+            y,
+            visible: x > -0.15 * width && x < 1.15 * width && y > -0.15 * height && y < 1.15 * height,
+          };
+        });
       }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [krpano]);
+  }, [krpano, cameraStore, viewportRef, positionPins]);
 
   useEffect(() => {
     krpano?.set('autorotate.enabled', isAutoRotate);
@@ -283,7 +342,11 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
       const dt = lastTime ? Math.min(time - lastTime, 100) : 1000 / 60;
       lastTime = time;
       const active = step(dt, time);
-      renderer.render(getCamera(), coverageRef.current, time);
+      const cam = getCamera();
+      renderer.render(cam, coverageRef.current, time);
+      const { width, height } = viewportRef.current;
+      const mode = projectionRef.current;
+      positionPins((yaw, pitch) => sphereToScreen(yaw, pitch, cam, width, height, mode));
       if (active || renderer.isTransitioning()) {
         raf = requestAnimationFrame(frame);
       } else {
@@ -305,24 +368,43 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
       renderer.dispose();
       rendererRef.current = null;
     };
-  }, [isCanvasMode, step, syncCamera, wakeRef, projectionRef, coverageRef, getCamera, requestRender]);
+  }, [
+    isCanvasMode,
+    step,
+    syncCamera,
+    wakeRef,
+    projectionRef,
+    coverageRef,
+    viewportRef,
+    getCamera,
+    requestRender,
+    positionPins,
+  ]);
 
   // Swap in the newly loaded texture with a crossfade. The previous view stays on
   // screen while the next one loads, then the light "shifts" into the new one.
-  const shownFloorRef = useRef<string | null>(null);
+  // On first load a tiny preview appears instantly and sharpens into the full image.
+  const shownRef = useRef<{ url: string; floor: string; preview: boolean } | null>(null);
   const floorPulseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
-    if (!isCanvasMode || !loadedSrc || loadedSrc !== imageSrc) return;
-    const img = textureCache.get(loadedSrc);
+    if (!isCanvasMode || !displayUrl) return;
+    const tex = getTexture(displayUrl);
     const renderer = rendererRef.current;
-    if (!img || !renderer) return;
+    if (!tex || !renderer) return;
+    const shown = shownRef.current;
+    if (shown?.url === displayUrl) return;
 
-    const previousFloor = shownFloorRef.current;
-    const floorChanged = previousFloor !== null && previousFloor !== floorLabel;
-    const fadeMs =
-      previousFloor === null ? FADE_FIRST_LOAD_MS : floorChanged ? FADE_FLOOR_MS : FADE_TIME_OF_DAY_MS;
-    renderer.setImage(img, fadeMs);
-    shownFloorRef.current = floorLabel;
+    const floorChanged = shown !== null && shown.floor !== floorLabel;
+    const sharpening = shown?.preview === true && !displayIsPreview && !floorChanged;
+    const fadeMs = !shown
+      ? FADE_FIRST_LOAD_MS
+      : sharpening
+        ? FADE_SHARPEN_MS
+        : floorChanged
+          ? FADE_FLOOR_MS
+          : FADE_TIME_OF_DAY_MS;
+    renderer.setImage(tex, fadeMs);
+    shownRef.current = { url: displayUrl, floor: floorLabel, preview: displayIsPreview };
 
     const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (floorChanged && !reduceMotion) {
@@ -336,7 +418,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
       }, FADE_FLOOR_MS * 0.45);
     }
     requestRender();
-  }, [isCanvasMode, loadedSrc, imageSrc, floorLabel, targetFovRef, requestRender]);
+  }, [isCanvasMode, displayUrl, displayIsPreview, floorLabel, targetFovRef, requestRender]);
 
   useEffect(
     () => () => {
@@ -351,7 +433,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
     if (!loadedSrc || !preloadKey) return;
     const timer = setTimeout(() => {
       for (const src of preloadKey.split('|')) {
-        if (textureCache.has(src)) continue;
+        if (hasFullTexture(src)) continue;
         const img = new Image();
         img.decoding = 'async';
         img.src = src;
@@ -359,29 +441,6 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
     }, 600);
     return () => clearTimeout(timer);
   }, [loadedSrc, preloadKey]);
-
-  // ---------- Hotspot projection (matches whichever engine is active) ----------
-
-  const viewCamera = krpano ? krCamera : camera;
-
-  const project = useCallback(
-    (yaw: number, pitch: number): ScreenPoint => {
-      const { width, height } = dimensions;
-      if (krpano) {
-        if (!isInFrontOfCamera(yaw, pitch, krCamera)) return { x: 0, y: 0, visible: false };
-        const p = krpano.spheretoscreen(yaw, pitch);
-        const x = Number(p?.x);
-        const y = Number(p?.y);
-        return {
-          x,
-          y,
-          visible: x > -0.15 * width && x < 1.15 * width && y > -0.15 * height && y < 1.15 * height,
-        };
-      }
-      return sphereToScreen(yaw, pitch, camera, width, height, projection);
-    },
-    [krpano, krCamera, camera, dimensions, projection]
-  );
 
   // ---------- Controls (routed to krpano when it is active) ----------
 
@@ -415,18 +474,11 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
 
   // Selecting a landmark (pin or list) turns the camera to it
   const handleSelectHotspot = (hotspot: Hotspot | null) => {
-    if (hotspot) lookTo(hotspot.yaw, hotspot.pitch, Math.min(viewCamera.fov, 60));
+    if (hotspot) lookTo(hotspot.yaw, hotspot.pitch, Math.min(cameraStore.get().fov, 60));
     onSelectHotspot(hotspot);
   };
 
-  const handleFaceNorth = () => lookTo(northYaw, viewCamera.vlookat);
-
-  const visibleHfov = getViewFov(
-    viewCamera.fov,
-    dimensions.width,
-    dimensions.height,
-    krpano ? 'rectilinear' : projection
-  ).hfov;
+  const handleFaceNorth = () => lookTo(northYaw, cameraStore.get().vlookat);
 
   // Fullscreen: fade the controls out after a few idle seconds, back on any activity
   useEffect(() => {
@@ -470,7 +522,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
       )}
 
       {/* First load: full overlay. Later switches: keep the current view, show a small pill. */}
-      {isLoading && !loadedSrc && (
+      {isLoading && !loadedSrc && !displayUrl && (
         <div className="absolute inset-0 bg-white/70 backdrop-blur-sm z-30 flex flex-col items-center justify-center gap-3 text-stone-900 pointer-events-none">
           <Loader2 className="w-8 h-8 animate-spin text-[#9E7E52]" />
           <span className="text-xs uppercase tracking-widest font-mono text-stone-700">
@@ -478,7 +530,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
           </span>
         </div>
       )}
-      {isLoading && loadedSrc && (
+      {isLoading && (loadedSrc || displayUrl) && !displayIsPreview && (
         <div className="absolute bottom-8 left-1/2 -translate-x-1/2 z-30 pointer-events-none pano-fade-in">
           <div className="glass-panel rounded-full px-4 py-2 flex items-center gap-2 text-[11px] uppercase tracking-widest font-mono text-stone-700">
             <Loader2 className="w-3.5 h-3.5 animate-spin text-[#9E7E52]" />
@@ -511,11 +563,9 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
 
       <HotspotOverlay
         hotspots={hotspots}
-        project={project}
-        containerWidth={dimensions.width}
-        containerHeight={dimensions.height}
         activeHotspot={activeHotspot}
         onSelectHotspot={handleSelectHotspot}
+        registerPin={registerPin}
       />
 
       <ViewGuide />
@@ -528,17 +578,19 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
         data-pano-ui
       >
         <div className="[@media(max-height:560px)]:hidden">
-          <Compass
-            heading={viewCamera.hlookat}
+          <LiveCompass
+            store={cameraStore}
+            width={dimensions.width}
+            height={dimensions.height}
+            mode={krpano ? 'rectilinear' : projection}
             northYaw={northYaw}
-            hfov={visibleHfov}
             hotspots={hotspots}
             activeHotspotId={activeHotspot?.id}
             onFaceNorth={handleFaceNorth}
           />
         </div>
-        <ViewerControls
-          fov={viewCamera.fov}
+        <LiveViewerControls
+          store={cameraStore}
           onSetFov={onSetFov}
           onZoomIn={onZoomIn}
           onZoomOut={onZoomOut}

@@ -43,6 +43,7 @@ export default function HomePage() {
       {/* Full-screen 360° Panorama Viewer Engine */}
       <PanoramaViewer
         imageSrc={currentImageSrc}
+        previewSrc={currentFloor.previews?.[selectedTime]}
         floorLabel={currentFloor.label}
         elevation={currentFloor.elevation}
         timeOfDay={selectedTime}

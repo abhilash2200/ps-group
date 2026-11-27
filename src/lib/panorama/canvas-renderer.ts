@@ -1,5 +1,6 @@
 import { CameraState } from './types';
 import { getViewFov, wrapYaw } from './projection';
+import { TextureSource, getSourceSize } from './use-panorama-texture';
 
 export const PANORAMA_BG = '#EFECE6';
 
@@ -12,7 +13,7 @@ export const PANORAMA_BG = '#EFECE6';
 export function renderPanoramaToCanvas(
   ctx: CanvasRenderingContext2D,
   canvas: HTMLCanvasElement,
-  img: HTMLImageElement | HTMLCanvasElement,
+  img: TextureSource,
   camera: CameraState,
   verticalCoverage: number,
   alpha = 1,
@@ -20,8 +21,7 @@ export function renderPanoramaToCanvas(
 ): void {
   const bufferW = canvas.width;
   const bufferH = canvas.height;
-  const imgW = img.width;
-  const imgH = img.height;
+  const { width: imgW, height: imgH } = getSourceSize(img);
   if (bufferW <= 0 || bufferH <= 0 || !imgW || !imgH) return;
 
   ctx.globalAlpha = 1;

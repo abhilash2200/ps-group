@@ -1,22 +1,28 @@
 import { CameraState } from './types';
 import { ProjectionMode, getViewFov } from './projection';
 import { PANORAMA_BG, renderPanoramaToCanvas } from './canvas-renderer';
+import { TextureSource, getSourceSize } from './use-panorama-texture';
 
 export interface PanoramaRenderer {
   kind: 'webgl' | 'canvas2d';
   projection: ProjectionMode;
-  /** fadeMs > 0 crossfades from the image currently on screen (or the background on first load). */
-  setImage(img: HTMLImageElement | null, fadeMs?: number): void;
+  /**
+   * Shows a new image. fadeMs > 0 crossfades from what is on screen (or from the
+   * background on first load). The swap may complete a few frames later.
+   */
+  setImage(src: TextureSource | null, fadeMs?: number): void;
   render(camera: CameraState, verticalCoverage: number, now: number): void;
-  /** True while a crossfade is in progress (keeps the render loop running). */
+  /** True while a texture upload or crossfade is in progress (keeps the render loop running). */
   isTransitioning(): boolean;
   dispose(): void;
 }
 
 const DEG = Math.PI / 180;
+const BG: [number, number, number] = [0xef / 255, 0xec / 255, 0xe6 / 255];
+/** Pixels uploaded to the GPU per frame (~5ms on mid-range hardware). */
+const UPLOAD_PIXELS_PER_FRAME = 2_500_000;
 
-/** Fade progress state shared by both renderers. Starts on the first frame after setImage
- *  so a slow texture upload never eats into the visible part of the fade. */
+/** Fade progress. Starts on the first frame it is rendered, so uploads never eat into it. */
 class Crossfade {
   private start = -1;
   private duration = 0;
@@ -40,52 +46,39 @@ class Crossfade {
     return t * t * t * (t * (t * 6 - 15) + 10);
   }
 }
-const BG: [number, number, number] = [0xef / 255, 0xec / 255, 0xe6 / 255];
 
+// The view ray is linear in screen position, so it is rotated once per vertex
+// and interpolated; the fragment shader only does the equirectangular lookup.
 const VERTEX_SHADER = `
 attribute vec2 a_pos;
-varying vec2 v_ndc;
+uniform vec2 u_tanHalf;
+uniform mat3 u_rot;
+varying vec3 v_ray;
 void main() {
-  v_ndc = a_pos;
+  v_ray = u_rot * vec3(a_pos * u_tanHalf, 1.0);
   gl_Position = vec4(a_pos, 0.0, 1.0);
 }`;
 
-// Per-pixel ray -> equirectangular UV lookup. Works for any image aspect ratio.
 const FRAGMENT_SHADER = `
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
 precision mediump float;
 #endif
-varying vec2 v_ndc;
+varying vec3 v_ray;
 uniform sampler2D u_tex;
 uniform sampler2D u_prev;
 uniform float u_mix;
 uniform float u_hasPrev;
-uniform vec2 u_tanHalf;
-uniform float u_yaw;
-uniform float u_pitch;
 uniform float u_vCoverage;
 uniform float u_hasTex;
 uniform vec3 u_bg;
-const float PI = 3.141592653589793;
+const float INV_TWO_PI = 0.15915494309189535;
 
 void main() {
-  vec3 d = normalize(vec3(v_ndc.x * u_tanHalf.x, v_ndc.y * u_tanHalf.y, 1.0));
-
-  float cp = cos(u_pitch);
-  float sp = sin(u_pitch);
-  vec3 p = vec3(d.x, d.y * cp + d.z * sp, -d.y * sp + d.z * cp);
-
-  float cy = cos(u_yaw);
-  float sy = sin(u_yaw);
-  vec3 w = vec3(p.x * cy + p.z * sy, p.y, -p.x * sy + p.z * cy);
-
-  float lon = atan(w.x, w.z);
-  float lat = asin(clamp(w.y, -1.0, 1.0));
-  float u = fract(lon / (2.0 * PI) + 0.5);
-  float v = 0.5 - lat / u_vCoverage;
-
+  vec3 w = normalize(v_ray);
+  float u = fract(atan(w.x, w.z) * INV_TWO_PI + 0.5);
+  float v = 0.5 - asin(clamp(w.y, -1.0, 1.0)) / u_vCoverage;
   if (v < 0.0 || v > 1.0) {
     gl_FragColor = vec4(u_bg, 1.0);
     return;
@@ -114,20 +107,43 @@ function compile(gl: WebGLRenderingContext, type: number, source: string): WebGL
   return shader;
 }
 
-/** Downscale images that exceed the GPU's max texture size (old/low-end devices). */
-function fitToTextureSize(img: HTMLImageElement, maxSize: number): HTMLImageElement | HTMLCanvasElement {
-  const w = img.naturalWidth;
-  const h = img.naturalHeight;
-  if (w <= maxSize && h <= maxSize) return img;
-  const scale = maxSize / Math.max(w, h);
+/** Camera rotation (pitch about X, then yaw about Y) as a column-major mat3. */
+export function rotationMatrix(yawDeg: number, pitchDeg: number): Float32Array {
+  const cy = Math.cos(yawDeg * DEG);
+  const sy = Math.sin(yawDeg * DEG);
+  const cp = Math.cos(pitchDeg * DEG);
+  const sp = Math.sin(pitchDeg * DEG);
+  // prettier-ignore
+  return new Float32Array([
+    cy, 0, -sy,               // column 0
+    -sp * sy, cp, -sp * cy,   // column 1
+    cp * sy, sp, cp * cy,     // column 2
+  ]);
+}
+
+/** Main-thread downscale, only used when createImageBitmap is unavailable. */
+function fitWithCanvas(src: TextureSource, maxSize: number): TextureSource | HTMLCanvasElement {
+  const { width, height } = getSourceSize(src);
+  if (width <= maxSize && height <= maxSize) return src;
+  const scale = maxSize / Math.max(width, height);
   const c = document.createElement('canvas');
-  c.width = Math.floor(w * scale);
-  c.height = Math.floor(h * scale);
-  c.getContext('2d')?.drawImage(img, 0, 0, c.width, c.height);
+  c.width = Math.floor(width * scale);
+  c.height = Math.floor(height * scale);
+  c.getContext('2d')?.drawImage(src, 0, 0, c.width, c.height);
   return c;
 }
 
-function createWebGLRenderer(canvas: HTMLCanvasElement, onRestored: () => void): PanoramaRenderer | null {
+interface UploadJob {
+  id: number;
+  fadeMs: number;
+  width: number;
+  height: number;
+  strips: { bitmap: ImageBitmap; y: number }[] | null; // null until prepared
+  next: number;
+  allocated: boolean;
+}
+
+function createWebGLRenderer(canvas: HTMLCanvasElement, onNeedsRender: () => void): PanoramaRenderer | null {
   const attrs: WebGLContextAttributes = { alpha: false, antialias: false, depth: false, stencil: false };
   const gl = (canvas.getContext('webgl2', attrs) || canvas.getContext('webgl', attrs)) as
     | WebGLRenderingContext
@@ -135,13 +151,16 @@ function createWebGLRenderer(canvas: HTMLCanvasElement, onRestored: () => void):
   if (!gl) return null;
 
   let program: WebGLProgram | null = null;
-  let texture: WebGLTexture | null = null; // current image
-  let prevTexture: WebGLTexture | null = null; // image being faded out
+  let texture: WebGLTexture | null = null; // on screen
+  let prevTexture: WebGLTexture | null = null; // fading out, or staging the next upload
   let uniforms: Record<string, WebGLUniformLocation | null> = {};
-  let currentImage: HTMLImageElement | null = null;
+  let currentImage: TextureSource | null = null;
   let hasTexture = false;
   let hasPrev = false;
   let lost = false;
+  let disposed = false;
+  let job: UploadJob | null = null;
+  let jobCounter = 0;
   const fade = new Crossfade();
 
   const createTexture = () => {
@@ -182,23 +201,13 @@ function createWebGLRenderer(canvas: HTMLCanvasElement, onRestored: () => void):
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
 
     uniforms = {};
-    for (const name of [
-      'u_tex',
-      'u_prev',
-      'u_mix',
-      'u_hasPrev',
-      'u_tanHalf',
-      'u_yaw',
-      'u_pitch',
-      'u_vCoverage',
-      'u_hasTex',
-      'u_bg',
-    ]) {
+    for (const name of ['u_tex', 'u_prev', 'u_mix', 'u_hasPrev', 'u_tanHalf', 'u_rot', 'u_vCoverage', 'u_hasTex', 'u_bg']) {
       uniforms[name] = gl.getUniformLocation(program, name);
     }
     gl.uniform1i(uniforms.u_tex, 0);
     gl.uniform1i(uniforms.u_prev, 1);
     gl.uniform3f(uniforms.u_bg, BG[0], BG[1], BG[2]);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
 
     texture = createTexture();
     prevTexture = createTexture();
@@ -208,29 +217,136 @@ function createWebGLRenderer(canvas: HTMLCanvasElement, onRestored: () => void):
     return true;
   };
 
-  const upload = (img: HTMLImageElement) => {
-    if (lost || !texture) return;
+  const cancelJob = () => {
+    job?.strips?.forEach((s) => s.bitmap.close());
+    job = null;
+  };
+
+  /** The staged image in prevTexture is complete: make it the visible one. */
+  const commitStaged = (fadeMs: number) => {
+    const hadTexture = hasTexture;
+    [texture, prevTexture] = [prevTexture, texture];
+    hasTexture = true;
+    if (fadeMs > 0) {
+      hasPrev = hadTexture; // first image fades in from the background
+      fade.begin(fadeMs);
+    } else {
+      hasPrev = false;
+      fade.stop();
+    }
+  };
+
+  /** Fallback: one blocking upload (no createImageBitmap support). */
+  const uploadSync = (src: TextureSource, fadeMs: number) => {
     const maxSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.bindTexture(gl.TEXTURE_2D, prevTexture);
     try {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, fitToTextureSize(img, maxSize));
-      hasTexture = true;
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, fitWithCanvas(src, maxSize));
+      commitStaged(fadeMs);
     } catch (err) {
       console.warn('[panorama] texture upload failed:', err);
-      hasTexture = false;
     }
+  };
+
+  /**
+   * Decode/resize/slice the image into horizontal strips off the main thread,
+   * then render() uploads one strip per frame into the staging texture.
+   */
+  const prepareStrips = async (src: TextureSource, current: UploadJob) => {
+    const maxSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
+    const { width, height } = getSourceSize(src);
+    const scale = Math.min(1, maxSize / Math.max(width, height));
+    let base: TextureSource = src;
+    if (scale < 1) {
+      base = await createImageBitmap(src, {
+        resizeWidth: Math.floor(width * scale),
+        resizeHeight: Math.floor(height * scale),
+        resizeQuality: 'high',
+      });
+    }
+    const { width: w, height: h } = getSourceSize(base);
+    const rows = Math.max(64, Math.floor(UPLOAD_PIXELS_PER_FRAME / w));
+    const pending: Promise<{ bitmap: ImageBitmap; y: number }>[] = [];
+    for (let y = 0; y < h; y += rows) {
+      const sh = Math.min(rows, h - y);
+      pending.push(createImageBitmap(base, 0, y, w, sh).then((bitmap) => ({ bitmap, y })));
+    }
+    const strips = await Promise.all(pending);
+    if (base !== src) (base as ImageBitmap).close();
+
+    if (job !== current || disposed || lost) {
+      strips.forEach((s) => s.bitmap.close());
+      return;
+    }
+    current.width = w;
+    current.height = h;
+    current.strips = strips;
+    onNeedsRender();
+  };
+
+  /** Called each frame: uploads at most one strip. */
+  const pumpUpload = () => {
+    if (!job?.strips) return;
+    gl.bindTexture(gl.TEXTURE_2D, prevTexture);
+    if (!job.allocated) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, job.width, job.height, 0, gl.RGB, gl.UNSIGNED_BYTE, null);
+      job.allocated = true;
+    }
+    const strip = job.strips[job.next++];
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, strip.y, gl.RGB, gl.UNSIGNED_BYTE, strip.bitmap);
+    strip.bitmap.close();
+    if (job.next >= job.strips.length) {
+      const { fadeMs } = job;
+      job = null;
+      commitStaged(fadeMs);
+    }
+  };
+
+  const setImage = (src: TextureSource | null, fadeMs = 0) => {
+    if (src === currentImage) return;
+    currentImage = src;
+    cancelJob();
+    if (!src) {
+      hasTexture = false;
+      hasPrev = false;
+      fade.stop();
+      return;
+    }
+    if (lost) return; // uploaded on context restore
+
+    // A newer image replaces any fade in progress; prevTexture becomes the staging slot
+    if (fade.active) {
+      fade.stop();
+      hasPrev = false;
+    }
+
+    if (typeof createImageBitmap !== 'function') {
+      uploadSync(src, fadeMs);
+      return;
+    }
+    const current: UploadJob = { id: ++jobCounter, fadeMs, width: 0, height: 0, strips: null, next: 0, allocated: false };
+    job = current;
+    prepareStrips(src, current).catch(() => {
+      if (job === current) {
+        job = null;
+        uploadSync(src, fadeMs);
+        onNeedsRender();
+      }
+    });
   };
 
   const handleLost = (e: Event) => {
     e.preventDefault();
     lost = true;
+    cancelJob();
   };
   const handleRestored = () => {
     lost = false;
-    if (init() && currentImage) upload(currentImage);
-    onRestored();
+    if (!init()) return;
+    const img = currentImage;
+    currentImage = null;
+    if (img) setImage(img, 0);
+    onNeedsRender();
   };
   canvas.addEventListener('webglcontextlost', handleLost);
   canvas.addEventListener('webglcontextrestored', handleRestored);
@@ -244,40 +360,24 @@ function createWebGLRenderer(canvas: HTMLCanvasElement, onRestored: () => void):
   return {
     kind: 'webgl',
     projection: 'rectilinear',
-    setImage(img, fadeMs = 0) {
-      if (img === currentImage) return;
-      if (fadeMs > 0 && !lost) {
-        // Keep what is on screen in the "previous" slot and fade from it
-        if (hasTexture) {
-          [texture, prevTexture] = [prevTexture, texture];
-          hasPrev = true;
-        } else {
-          hasPrev = false; // first image: fade in from the background
-        }
-        fade.begin(fadeMs);
-      } else {
-        hasPrev = false;
-        fade.stop();
-      }
-      currentImage = img;
-      if (img) upload(img);
-      else hasTexture = false;
-    },
+    setImage,
     isTransitioning() {
-      return fade.active;
+      return fade.active || !!job?.strips;
     },
     render(camera, verticalCoverage, now) {
       if (lost || !program) return;
-      const mix = fade.progress(now);
-      if (mix >= 1) hasPrev = false;
+      pumpUpload();
+
       const w = canvas.width;
       const h = canvas.height;
       if (!w || !h) return;
+      const mix = fade.progress(now);
+      if (mix >= 1) hasPrev = false;
       const { hfov, vfov } = getViewFov(camera.fov, w, h, 'rectilinear');
+
       gl.viewport(0, 0, w, h);
       gl.uniform2f(uniforms.u_tanHalf, Math.tan((hfov * DEG) / 2), Math.tan((vfov * DEG) / 2));
-      gl.uniform1f(uniforms.u_yaw, camera.hlookat * DEG);
-      gl.uniform1f(uniforms.u_pitch, camera.vlookat * DEG);
+      gl.uniformMatrix3fv(uniforms.u_rot, false, rotationMatrix(camera.hlookat, camera.vlookat));
       gl.uniform1f(uniforms.u_vCoverage, verticalCoverage * DEG);
       gl.uniform1f(uniforms.u_hasTex, hasTexture ? 1 : 0);
       gl.uniform1f(uniforms.u_mix, mix);
@@ -286,9 +386,12 @@ function createWebGLRenderer(canvas: HTMLCanvasElement, onRestored: () => void):
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, prevTexture);
+      gl.activeTexture(gl.TEXTURE0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     },
     dispose() {
+      disposed = true;
+      cancelJob();
       canvas.removeEventListener('webglcontextlost', handleLost);
       canvas.removeEventListener('webglcontextrestored', handleRestored);
       if (!lost) {
@@ -304,8 +407,8 @@ function createWebGLRenderer(canvas: HTMLCanvasElement, onRestored: () => void):
 function createCanvas2DRenderer(canvas: HTMLCanvasElement): PanoramaRenderer | null {
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) return null;
-  let image: HTMLImageElement | null = null;
-  let prevImage: HTMLImageElement | null = null;
+  let image: TextureSource | null = null;
+  let prevImage: TextureSource | null = null;
   const fade = new Crossfade();
   return {
     kind: 'canvas2d',

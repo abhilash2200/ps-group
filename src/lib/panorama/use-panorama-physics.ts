@@ -1,4 +1,5 @@
 import { useRef, useState, useCallback } from 'react';
+import { createCameraStore } from './camera-store';
 import { CameraState, DEFAULT_FOV, DEFAULT_VERTICAL_COVERAGE, Dimensions, MIN_FOV } from './types';
 import { ProjectionMode, clamp, getMaxFov, getVerticalLimit, wrapYaw } from './projection';
 
@@ -8,7 +9,7 @@ const FOV_EASE = 0.14;           // per 60Hz frame
 const INERTIA_DECAY = 0.93;      // per 60Hz frame
 const AUTO_ROTATE_DEG = 0.08;    // per 60Hz frame (~4.8°/s)
 const MIN_VELOCITY = 0.0003;     // deg/ms
-const SYNC_INTERVAL_MS = 40;
+const SYNC_INTERVAL_MS = 33; // compass / zoom label refresh (~30fps); pins update every frame
 
 /** Converts a per-60Hz-frame easing factor into one for an arbitrary frame length. */
 const ease = (perFrame: number, k: number) => 1 - Math.pow(1 - perFrame, k);
@@ -27,7 +28,8 @@ interface Flight {
 
 export function usePanoramaPhysics() {
   // React state for UI (hotspots, zoom pill) – throttled, always settles on the final value
-  const [camera, setCamera] = useState<CameraState>({ hlookat: 0, vlookat: 0, fov: DEFAULT_FOV });
+  // Published camera for UI (compass, zoom). Not React state, so the viewer doesn't re-render per frame.
+  const [cameraStore] = useState(() => createCameraStore({ hlookat: 0, vlookat: 0, fov: DEFAULT_FOV }));
 
   const currentHlookatRef = useRef(0);
   const targetHlookatRef = useRef(0);
@@ -73,8 +75,8 @@ export function usePanoramaPhysics() {
     const fov = currentFovRef.current;
     if (Math.abs(h - last.h) < 1e-4 && Math.abs(v - last.v) < 1e-4 && Math.abs(fov - last.fov) < 1e-4) return;
     lastSyncRef.current = { time: now, h, v, fov };
-    setCamera({ hlookat: h, vlookat: v, fov });
-  }, []);
+    cameraStore.set({ hlookat: h, vlookat: v, fov });
+  }, [cameraStore]);
 
   /** Cinematic camera move (eased, duration scaled by distance). Cancelled by any user input. */
   const flyTo = useCallback(
@@ -184,7 +186,7 @@ export function usePanoramaPhysics() {
   );
 
   return {
-    camera,
+    cameraStore,
     getCamera,
     currentHlookatRef,
     targetHlookatRef,
