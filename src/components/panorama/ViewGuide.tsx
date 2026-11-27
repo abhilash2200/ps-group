@@ -25,7 +25,7 @@ export const ViewGuide: React.FC = () => {
   if (!visible) return null;
 
   return (
-    <div className="pointer-events-none absolute bottom-24 left-1/2 -translate-x-1/2 z-20 transition-opacity duration-700 opacity-90 animate-fade-in">
+    <div className="pointer-events-none absolute bottom-24 left-1/2 -translate-x-1/2 z-20 transition-opacity duration-700 opacity-90 pano-fade-in">
       <div className="glass-panel px-4 py-2 rounded-full border border-black/10 text-stone-700 text-xs font-normal flex items-center gap-3 shadow-lg">
         <span className="flex items-center gap-1.5 text-stone-900 font-medium">
           <Move className="w-3.5 h-3.5 text-[#9E7E52]" />

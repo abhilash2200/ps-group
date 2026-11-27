@@ -12,6 +12,18 @@ const SYNC_INTERVAL_MS = 40;
 
 /** Converts a per-60Hz-frame easing factor into one for an arbitrary frame length. */
 const ease = (perFrame: number, k: number) => 1 - Math.pow(1 - perFrame, k);
+const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+interface Flight {
+  fromH: number;
+  deltaH: number;
+  fromV: number;
+  toV: number;
+  fromFov: number;
+  toFov: number;
+  start: number; // -1 until the first frame
+  duration: number;
+}
 
 export function usePanoramaPhysics() {
   // React state for UI (hotspots, zoom pill) – throttled, always settles on the final value
@@ -37,6 +49,7 @@ export function usePanoramaPhysics() {
   /** Set by the render loop owner; starts the rAF loop if it is idle. */
   const wakeRef = useRef<(() => void) | null>(null);
   const lastSyncRef = useRef({ time: -Infinity, h: NaN, v: NaN, fov: NaN });
+  const flightRef = useRef<Flight | null>(null);
 
   const requestRender = useCallback(() => {
     isDirtyRef.current = true;
@@ -63,10 +76,54 @@ export function usePanoramaPhysics() {
     setCamera({ hlookat: h, vlookat: v, fov });
   }, []);
 
+  /** Cinematic camera move (eased, duration scaled by distance). Cancelled by any user input. */
+  const flyTo = useCallback(
+    (hlookat: number, vlookat: number, fov?: number) => {
+      const fromH = currentHlookatRef.current;
+      const deltaH = wrapYaw(hlookat - fromH);
+      const toFov = fov ?? currentFovRef.current;
+      const distance = Math.hypot(deltaH, vlookat - currentVlookatRef.current);
+      flightRef.current = {
+        fromH,
+        deltaH,
+        fromV: currentVlookatRef.current,
+        toV: vlookat,
+        fromFov: currentFovRef.current,
+        toFov,
+        start: -1,
+        duration: clamp(650 + distance * 5, 700, 1600),
+      };
+      velocityRef.current = { x: 0, y: 0 };
+      requestRender();
+    },
+    [requestRender]
+  );
+
+  const cancelFlight = useCallback(() => {
+    flightRef.current = null;
+  }, []);
+
   /** Advances the camera by `dt` ms. Returns true while anything is still moving. */
   const step = useCallback(
     (dt: number, now: number): boolean => {
       const k = dt / FRAME_MS;
+
+      const flight = flightRef.current;
+      if (flight) {
+        if (flight.start < 0) flight.start = now;
+        const t = Math.min(1, (now - flight.start) / flight.duration);
+        const e = easeInOutCubic(t);
+        // Write both current and target so the normal easing below is a no-op
+        targetHlookatRef.current = flight.fromH + flight.deltaH * e;
+        currentHlookatRef.current = targetHlookatRef.current;
+        targetVlookatRef.current = flight.fromV + (flight.toV - flight.fromV) * e;
+        currentVlookatRef.current = targetVlookatRef.current;
+        targetFovRef.current = flight.fromFov + (flight.toFov - flight.fromFov) * e;
+        currentFovRef.current = targetFovRef.current;
+        if (t >= 1) flightRef.current = null;
+        isDirtyRef.current = true;
+      }
+
       const dragging = isDraggingRef.current;
       const autoRotate = isAutoRotateRef.current;
       const vel = velocityRef.current;
@@ -145,6 +202,8 @@ export function usePanoramaPhysics() {
     requestRender,
     syncCamera,
     step,
+    flyTo,
+    cancelFlight,
   };
 }
 

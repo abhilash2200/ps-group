@@ -9,7 +9,9 @@ interface GestureOptions {
   /** false while krpano owns input (it has its own mouse/touch/keyboard handling) */
   enabled: boolean;
   onResetView?: () => void;
-  setIsAutoRotate: (val: boolean) => void;
+  setIsAutoRotate: React.Dispatch<React.SetStateAction<boolean>>;
+  /** '?' key */
+  onToggleHelp?: () => void;
 }
 
 interface PointerInfo {
@@ -30,7 +32,8 @@ type FullscreenElement = HTMLElement & {
 };
 
 const DEG = Math.PI / 180;
-const DRAG_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '=', '-', '_', '0', 'r', 'R'];
+const VIEW_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '=', '-', '_', '0', 'r', 'R'];
+const EXTRA_KEYS = ['f', 'F', ' ', '?'];
 
 /** Elements marked data-pano-ui (hotspot pins, cards, controls) never start a drag. */
 const isUiTarget = (target: EventTarget | null) =>
@@ -64,7 +67,14 @@ function orientationToLook(alpha: number, beta: number, gamma: number) {
   };
 }
 
-export function usePanoramaGestures({ containerRef, physics, enabled, onResetView, setIsAutoRotate }: GestureOptions) {
+export function usePanoramaGestures({
+  containerRef,
+  physics,
+  enabled,
+  onResetView,
+  setIsAutoRotate,
+  onToggleHelp,
+}: GestureOptions) {
   const {
     targetHlookatRef,
     targetVlookatRef,
@@ -76,6 +86,7 @@ export function usePanoramaGestures({ containerRef, physics, enabled, onResetVie
     projectionRef,
     getCamera,
     requestRender,
+    cancelFlight,
   } = physics;
 
   const pointersRef = useRef(new Map<number, PointerInfo>());
@@ -92,8 +103,10 @@ export function usePanoramaGestures({ containerRef, physics, enabled, onResetVie
   const isFullscreen = nativeFullscreen || pseudoFullscreen;
 
   const onResetViewRef = useRef(onResetView);
+  const onToggleHelpRef = useRef(onToggleHelp);
   useEffect(() => {
     onResetViewRef.current = onResetView;
+    onToggleHelpRef.current = onToggleHelp;
   });
 
   // ---------- Pointer: drag (1 pointer) + pinch (2 pointers) ----------
@@ -119,6 +132,7 @@ export function usePanoramaGestures({ containerRef, physics, enabled, onResetVie
       // pointer may already be gone
     }
     e.currentTarget.focus({ preventScroll: true });
+    cancelFlight();
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     setIsAutoRotate(false);
 
@@ -203,6 +217,7 @@ export function usePanoramaGestures({ containerRef, physics, enabled, onResetVie
 
   const handleDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!enabled || isUiTarget(e.target)) return;
+    cancelFlight();
     if (targetFovRef.current <= 45) {
       targetFovRef.current = DEFAULT_FOV;
     } else {
@@ -233,6 +248,7 @@ export function usePanoramaGestures({ containerRef, physics, enabled, onResetVie
     if (!el || !enabled) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      cancelFlight();
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
       const delta = Math.max(-150, Math.min(150, e.deltaY * unit));
       targetFovRef.current *= Math.exp(delta * 0.0015);
@@ -240,21 +256,34 @@ export function usePanoramaGestures({ containerRef, physics, enabled, onResetVie
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, [containerRef, enabled, targetFovRef, requestRender]);
+  }, [containerRef, enabled, targetFovRef, requestRender, cancelFlight]);
 
   // ---------- Buttons ----------
 
   const handleZoomIn = useCallback(() => {
+    cancelFlight();
     targetFovRef.current -= 12;
     requestRender();
-  }, [targetFovRef, requestRender]);
+  }, [targetFovRef, requestRender, cancelFlight]);
 
   const handleZoomOut = useCallback(() => {
+    cancelFlight();
     targetFovRef.current += 12;
     requestRender();
-  }, [targetFovRef, requestRender]);
+  }, [targetFovRef, requestRender, cancelFlight]);
+
+  /** Absolute zoom (zoom slider). */
+  const handleSetFov = useCallback(
+    (fov: number) => {
+      cancelFlight();
+      targetFovRef.current = fov;
+      requestRender();
+    },
+    [targetFovRef, requestRender, cancelFlight]
+  );
 
   const handleResetView = useCallback(() => {
+    cancelFlight();
     targetHlookatRef.current = 0;
     targetVlookatRef.current = 0;
     targetFovRef.current = DEFAULT_FOV;
@@ -262,12 +291,59 @@ export function usePanoramaGestures({ containerRef, physics, enabled, onResetVie
     if (gyroActiveRef.current) gyroOffsetRef.current = null; // re-anchor heading
     onResetViewRef.current?.();
     requestRender();
-  }, [targetHlookatRef, targetVlookatRef, targetFovRef, velocityRef, requestRender]);
+  }, [targetHlookatRef, targetVlookatRef, targetFovRef, velocityRef, requestRender, cancelFlight]);
 
   const handleResetZoom = useCallback(() => {
+    cancelFlight();
     targetFovRef.current = DEFAULT_FOV;
     requestRender();
-  }, [targetFovRef, requestRender]);
+  }, [targetFovRef, requestRender, cancelFlight]);
+
+  // ---------- Fullscreen (native, webkit, or CSS fallback for iPhone) ----------
+
+  useEffect(() => {
+    const onChange = () => {
+      setNativeFullscreen(!!getFullscreenElement());
+      requestRender();
+    };
+    document.addEventListener('fullscreenchange', onChange);
+    document.addEventListener('webkitfullscreenchange', onChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onChange);
+      document.removeEventListener('webkitfullscreenchange', onChange);
+    };
+  }, [requestRender]);
+
+  useEffect(() => {
+    if (!pseudoFullscreen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPseudoFullscreen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [pseudoFullscreen]);
+
+  // Fullscreen the whole page (not just the canvas) so the floor / time-of-day bar stays usable
+  const handleToggleFullscreen = useCallback(() => {
+    const el = document.documentElement as FullscreenElement;
+    const doc = document as FullscreenDocument;
+
+    if (nativeFullscreen) {
+      const exit = document.exitFullscreen?.bind(document) ?? doc.webkitExitFullscreen?.bind(doc);
+      Promise.resolve(exit?.()).catch(() => {});
+      return;
+    }
+    if (pseudoFullscreen) {
+      setPseudoFullscreen(false);
+      return;
+    }
+    const request = el.requestFullscreen?.bind(el) ?? el.webkitRequestFullscreen?.bind(el);
+    if (!request) {
+      setPseudoFullscreen(true);
+      return;
+    }
+    Promise.resolve(request()).catch(() => setPseudoFullscreen(true));
+  }, [nativeFullscreen, pseudoFullscreen]);
 
   // ---------- Keyboard (only while the viewer has focus) ----------
 
@@ -277,8 +353,18 @@ export function usePanoramaGestures({ containerRef, physics, enabled, onResetVie
     const onKeyDown = (e: KeyboardEvent) => {
       // Leave browser shortcuts (Cmd/Ctrl +/-/0) and form fields alone
       if (e.metaKey || e.ctrlKey || e.altKey || isEditableTarget(e.target)) return;
-      if (!DRAG_KEYS.includes(e.key)) return;
+      // Space/Enter on a focused button or slider should activate that control
+      if (isUiTarget(e.target) && (e.key === ' ' || e.key === 'Enter')) return;
+      if (EXTRA_KEYS.includes(e.key)) {
+        e.preventDefault();
+        if (e.key === 'f' || e.key === 'F') handleToggleFullscreen();
+        else if (e.key === ' ') setIsAutoRotate((prev) => !prev);
+        else onToggleHelpRef.current?.();
+        return;
+      }
+      if (!VIEW_KEYS.includes(e.key)) return;
       e.preventDefault();
+      cancelFlight();
       setIsAutoRotate(false);
       switch (e.key) {
         case 'ArrowLeft':
@@ -309,53 +395,18 @@ export function usePanoramaGestures({ containerRef, physics, enabled, onResetVie
     };
     el.addEventListener('keydown', onKeyDown);
     return () => el.removeEventListener('keydown', onKeyDown);
-  }, [containerRef, enabled, targetHlookatRef, targetVlookatRef, targetFovRef, handleResetView, requestRender, setIsAutoRotate]);
-
-  // ---------- Fullscreen (native, webkit, or CSS fallback for iPhone) ----------
-
-  useEffect(() => {
-    const onChange = () => {
-      setNativeFullscreen(!!containerRef.current && getFullscreenElement() === containerRef.current);
-      requestRender();
-    };
-    document.addEventListener('fullscreenchange', onChange);
-    document.addEventListener('webkitfullscreenchange', onChange);
-    return () => {
-      document.removeEventListener('fullscreenchange', onChange);
-      document.removeEventListener('webkitfullscreenchange', onChange);
-    };
-  }, [containerRef, requestRender]);
-
-  useEffect(() => {
-    if (!pseudoFullscreen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setPseudoFullscreen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [pseudoFullscreen]);
-
-  const handleToggleFullscreen = () => {
-    const el = containerRef.current as FullscreenElement | null;
-    if (!el) return;
-    const doc = document as FullscreenDocument;
-
-    if (nativeFullscreen) {
-      const exit = document.exitFullscreen?.bind(document) ?? doc.webkitExitFullscreen?.bind(doc);
-      Promise.resolve(exit?.()).catch(() => {});
-      return;
-    }
-    if (pseudoFullscreen) {
-      setPseudoFullscreen(false);
-      return;
-    }
-    const request = el.requestFullscreen?.bind(el) ?? el.webkitRequestFullscreen?.bind(el);
-    if (!request) {
-      setPseudoFullscreen(true);
-      return;
-    }
-    Promise.resolve(request()).catch(() => setPseudoFullscreen(true));
-  };
+  }, [
+    containerRef,
+    enabled,
+    targetHlookatRef,
+    targetVlookatRef,
+    targetFovRef,
+    handleResetView,
+    handleToggleFullscreen,
+    requestRender,
+    setIsAutoRotate,
+    cancelFlight,
+  ]);
 
   // ---------- Gyroscope ----------
 
@@ -396,6 +447,7 @@ export function usePanoramaGestures({ containerRef, physics, enabled, onResetVie
     const onOrientation = (e: DeviceOrientationEvent) => {
       if (e.alpha == null || e.beta == null || e.gamma == null) return;
       received = true;
+      cancelFlight();
       const { yaw, pitch } = orientationToLook(e.alpha, e.beta, e.gamma);
       if (gyroOffsetRef.current === null) {
         // Anchor: keep the current heading when gyro is switched on
@@ -417,7 +469,17 @@ export function usePanoramaGestures({ containerRef, physics, enabled, onResetVie
       clearTimeout(timeout);
       window.removeEventListener('deviceorientation', onOrientation);
     };
-  }, [gyroscopeActive, enabled, getCamera, targetHlookatRef, targetVlookatRef, velocityRef, requestRender, setIsAutoRotate]);
+  }, [
+    gyroscopeActive,
+    enabled,
+    getCamera,
+    targetHlookatRef,
+    targetVlookatRef,
+    velocityRef,
+    requestRender,
+    setIsAutoRotate,
+    cancelFlight,
+  ]);
 
   return {
     handlePointerDown,
@@ -428,6 +490,7 @@ export function usePanoramaGestures({ containerRef, physics, enabled, onResetVie
     handleZoomOut,
     handleResetView,
     handleResetZoom,
+    handleSetFov,
     handleToggleFullscreen,
     gyroscopeAvailable,
     gyroscopeActive: gyroscopeActive && enabled,
