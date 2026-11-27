@@ -14,7 +14,9 @@ export function renderPanoramaToCanvas(
   canvas: HTMLCanvasElement,
   img: HTMLImageElement | HTMLCanvasElement,
   camera: CameraState,
-  verticalCoverage: number
+  verticalCoverage: number,
+  alpha = 1,
+  fillBackground = true
 ): void {
   const bufferW = canvas.width;
   const bufferH = canvas.height;
@@ -22,8 +24,12 @@ export function renderPanoramaToCanvas(
   const imgH = img.height;
   if (bufferW <= 0 || bufferH <= 0 || !imgW || !imgH) return;
 
-  ctx.fillStyle = PANORAMA_BG;
-  ctx.fillRect(0, 0, bufferW, bufferH);
+  ctx.globalAlpha = 1;
+  if (fillBackground) {
+    ctx.fillStyle = PANORAMA_BG;
+    ctx.fillRect(0, 0, bufferW, bufferH);
+  }
+  ctx.globalAlpha = alpha;
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
 
@@ -54,4 +60,5 @@ export function renderPanoramaToCanvas(
   } catch {
     // Ignore transient paint errors (e.g. image evicted mid-frame)
   }
+  ctx.globalAlpha = 1;
 }

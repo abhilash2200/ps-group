@@ -54,7 +54,7 @@ export const HotspotOverlay: React.FC<HotspotOverlayProps> = ({
             {/* Interactive Pin Marker */}
             <button
               onClick={() => onSelectHotspot(isActive ? null : hotspot)}
-              className="group relative flex items-center justify-center p-2 rounded-full cursor-pointer focus:outline-none"
+              className="pano-fade-in group relative flex items-center justify-center p-2 rounded-full cursor-pointer focus:outline-none"
               aria-label={`View landmark ${hotspot.name}`}
             >
               {/* Radar pulse aura */}
@@ -82,7 +82,7 @@ export const HotspotOverlay: React.FC<HotspotOverlayProps> = ({
       {/* Active Hotspot Detail Card Popover */}
       {activeHotspot && (
         <div
-          className="absolute bottom-6 sm:bottom-8 left-4 sm:left-8 z-30 pointer-events-auto max-w-sm sm:max-w-md animate-fade-in"
+          className="absolute bottom-6 sm:bottom-8 left-4 sm:left-8 z-30 pointer-events-auto max-w-sm sm:max-w-md pano-fade-in"
           data-pano-ui
         >
           <div className="bg-white/95 backdrop-blur-xl rounded-2xl p-5 sm:p-6 border border-black/10 text-stone-900 shadow-2xl relative">

@@ -22,6 +22,12 @@ export default function HomePage() {
     return currentFloor.views[selectedTime];
   }, [currentFloor, selectedTime]);
 
+  // Other times of day on this floor, preloaded so switching fades in quickly
+  const preloadSrcs = useMemo(
+    () => Object.values(currentFloor.views).filter((src) => src !== currentImageSrc),
+    [currentFloor, currentImageSrc]
+  );
+
   const handleSelectFloor = (floorId: string) => {
     setSelectedFloorId(floorId);
     setActiveHotspot(null);
@@ -41,6 +47,7 @@ export default function HomePage() {
         elevation={currentFloor.elevation}
         timeOfDay={selectedTime}
         hotspots={currentFloor.hotspots}
+        preloadSrcs={preloadSrcs}
         activeHotspot={activeHotspot}
         onSelectHotspot={setActiveHotspot}
         className="w-full h-full"

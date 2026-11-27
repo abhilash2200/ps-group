@@ -47,3 +47,23 @@ body {
   border: 1px solid rgba(0, 0, 0, 0.08);
   box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.08);
 }
+
+/* Panorama: soft fade for hotspots, cards and the loading pill when views change */
+@keyframes pano-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.pano-fade-in {
+  animation: pano-fade-in 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pano-fade-in {
+    animation: none;
+  }
+}

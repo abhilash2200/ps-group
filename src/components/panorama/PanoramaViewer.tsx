@@ -50,10 +50,17 @@ interface PanoramaViewerProps {
   onSelectHotspot: (hotspot: Hotspot | null) => void;
   /** Vertical degrees the image covers (default 180 = full sphere, any image size). */
   verticalCoverage?: number;
+  /** Images likely to be shown next (e.g. the other times of day) – fetched in the background. */
+  preloadSrcs?: string[];
   className?: string;
 }
 
 type KrpanoStatus = 'checking' | 'ready' | 'unavailable';
+
+/** Crossfade timings (ms). Time-of-day is slower so it reads as the light changing. */
+const FADE_FIRST_LOAD_MS = 700;
+const FADE_TIME_OF_DAY_MS = 1600;
+const FADE_FLOOR_MS = 1100;
 
 /**
  * Caps the GPU workload on very large screens. 4K (3840x2160) so fullscreen on
@@ -69,6 +76,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
   activeHotspot,
   onSelectHotspot,
   verticalCoverage = DEFAULT_VERTICAL_COVERAGE,
+  preloadSrcs,
   className,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -98,6 +106,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
     coverageRef,
     viewportRef,
     isAutoRotateRef,
+    targetFovRef,
   } = physics;
 
   const { loadedSrc, isLoading, hasError, retry } = usePanoramaTexture(
@@ -265,8 +274,8 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
       const dt = lastTime ? Math.min(time - lastTime, 100) : 1000 / 60;
       lastTime = time;
       const active = step(dt, time);
-      renderer.render(getCamera(), coverageRef.current);
-      if (active) {
+      renderer.render(getCamera(), coverageRef.current, time);
+      if (active || renderer.isTransitioning()) {
         raf = requestAnimationFrame(frame);
       } else {
         // Idle: stop the loop entirely and publish the exact final camera
@@ -289,14 +298,58 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
     };
   }, [isCanvasMode, step, syncCamera, wakeRef, projectionRef, coverageRef, getCamera, requestRender]);
 
-  // Upload the newly loaded texture (the previous view stays visible while loading)
+  // Swap in the newly loaded texture with a crossfade. The previous view stays on
+  // screen while the next one loads, then the light "shifts" into the new one.
+  const shownFloorRef = useRef<string | null>(null);
+  const floorPulseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (!isCanvasMode || !loadedSrc || loadedSrc !== imageSrc) return;
     const img = textureCache.get(loadedSrc);
-    if (!img || !rendererRef.current) return;
-    rendererRef.current.setImage(img);
+    const renderer = rendererRef.current;
+    if (!img || !renderer) return;
+
+    const previousFloor = shownFloorRef.current;
+    const floorChanged = previousFloor !== null && previousFloor !== floorLabel;
+    const fadeMs =
+      previousFloor === null ? FADE_FIRST_LOAD_MS : floorChanged ? FADE_FLOOR_MS : FADE_TIME_OF_DAY_MS;
+    renderer.setImage(img, fadeMs);
+    shownFloorRef.current = floorLabel;
+
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (floorChanged && !reduceMotion) {
+      // Subtle push-in and settle, so moving between floors feels like travelling
+      const baseFov = targetFovRef.current;
+      targetFovRef.current = baseFov * 0.9;
+      if (floorPulseTimerRef.current) clearTimeout(floorPulseTimerRef.current);
+      floorPulseTimerRef.current = setTimeout(() => {
+        targetFovRef.current = baseFov;
+        requestRender();
+      }, FADE_FLOOR_MS * 0.45);
+    }
     requestRender();
-  }, [isCanvasMode, loadedSrc, imageSrc, requestRender]);
+  }, [isCanvasMode, loadedSrc, imageSrc, floorLabel, targetFovRef, requestRender]);
+
+  useEffect(
+    () => () => {
+      if (floorPulseTimerRef.current) clearTimeout(floorPulseTimerRef.current);
+    },
+    []
+  );
+
+  // Warm the HTTP cache for likely next views so switching starts fading sooner
+  const preloadKey = preloadSrcs?.join('|') ?? '';
+  useEffect(() => {
+    if (!loadedSrc || !preloadKey) return;
+    const timer = setTimeout(() => {
+      for (const src of preloadKey.split('|')) {
+        if (textureCache.has(src)) continue;
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = src;
+      }
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [loadedSrc, preloadKey]);
 
   // ---------- Hotspot projection (matches whichever engine is active) ----------
 
@@ -363,12 +416,21 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
         <canvas ref={canvasRef} className="absolute inset-0 w-full h-full cursor-grab active:cursor-grabbing block" />
       )}
 
-      {isLoading && (
-        <div className="absolute inset-0 bg-white/70 backdrop-blur-sm z-30 flex flex-col items-center justify-center gap-3 text-stone-900 pointer-events-none transition-opacity duration-300">
+      {/* First load: full overlay. Later switches: keep the current view, show a small pill. */}
+      {isLoading && !loadedSrc && (
+        <div className="absolute inset-0 bg-white/70 backdrop-blur-sm z-30 flex flex-col items-center justify-center gap-3 text-stone-900 pointer-events-none">
           <Loader2 className="w-8 h-8 animate-spin text-[#9E7E52]" />
           <span className="text-xs uppercase tracking-widest font-mono text-stone-700">
             Loading {floorLabel} • {timeOfDay.toUpperCase()} view...
           </span>
+        </div>
+      )}
+      {isLoading && loadedSrc && (
+        <div className="absolute bottom-8 left-1/2 -translate-x-1/2 z-30 pointer-events-none pano-fade-in">
+          <div className="glass-panel rounded-full px-4 py-2 flex items-center gap-2 text-[11px] uppercase tracking-widest font-mono text-stone-700">
+            <Loader2 className="w-3.5 h-3.5 animate-spin text-[#9E7E52]" />
+            {floorLabel} • {timeOfDay}
+          </div>
         </div>
       )}
 

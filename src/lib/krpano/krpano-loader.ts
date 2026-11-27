@@ -101,7 +101,7 @@ export function buildPanoramaXml(o: PanoramaXmlOptions): string {
 export function loadKrpanoPanorama(krpano: KrpanoInstance, xml: string, keepView: boolean): void {
   try {
     const flags = keepView ? 'KEEPVIEW' : 'null';
-    krpano.call(`loadxml(${escape(xml)}, null, ${flags}, BLEND(0.5));`);
+    krpano.call(`loadxml(${escape(xml)}, null, ${flags}, BLEND(1.2));`);
   } catch (err) {
     console.warn('[krpano] loadxml error:', err);
   }

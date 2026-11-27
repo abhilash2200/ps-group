@@ -1,16 +1,45 @@
 import { CameraState } from './types';
 import { ProjectionMode, getViewFov } from './projection';
-import { renderPanoramaToCanvas } from './canvas-renderer';
+import { PANORAMA_BG, renderPanoramaToCanvas } from './canvas-renderer';
 
 export interface PanoramaRenderer {
   kind: 'webgl' | 'canvas2d';
   projection: ProjectionMode;
-  setImage(img: HTMLImageElement | null): void;
-  render(camera: CameraState, verticalCoverage: number): void;
+  /** fadeMs > 0 crossfades from the image currently on screen (or the background on first load). */
+  setImage(img: HTMLImageElement | null, fadeMs?: number): void;
+  render(camera: CameraState, verticalCoverage: number, now: number): void;
+  /** True while a crossfade is in progress (keeps the render loop running). */
+  isTransitioning(): boolean;
   dispose(): void;
 }
 
 const DEG = Math.PI / 180;
+
+/** Fade progress state shared by both renderers. Starts on the first frame after setImage
+ *  so a slow texture upload never eats into the visible part of the fade. */
+class Crossfade {
+  private start = -1;
+  private duration = 0;
+  begin(ms: number) {
+    this.duration = ms;
+    this.start = -1;
+  }
+  stop() {
+    this.duration = 0;
+  }
+  get active() {
+    return this.duration > 0;
+  }
+  /** Eased 0..1 progress; 1 when idle. */
+  progress(now: number): number {
+    if (!this.duration) return 1;
+    if (this.start < 0) this.start = now;
+    const t = Math.min(1, (now - this.start) / this.duration);
+    if (t >= 1) this.duration = 0;
+    // smootherstep: gentle start and settle, like light changing
+    return t * t * t * (t * (t * 6 - 15) + 10);
+  }
+}
 const BG: [number, number, number] = [0xef / 255, 0xec / 255, 0xe6 / 255];
 
 const VERTEX_SHADER = `
@@ -30,6 +59,9 @@ precision mediump float;
 #endif
 varying vec2 v_ndc;
 uniform sampler2D u_tex;
+uniform sampler2D u_prev;
+uniform float u_mix;
+uniform float u_hasPrev;
 uniform vec2 u_tanHalf;
 uniform float u_yaw;
 uniform float u_pitch;
@@ -54,11 +86,19 @@ void main() {
   float u = fract(lon / (2.0 * PI) + 0.5);
   float v = 0.5 - lat / u_vCoverage;
 
-  if (u_hasTex < 0.5 || v < 0.0 || v > 1.0) {
+  if (v < 0.0 || v > 1.0) {
     gl_FragColor = vec4(u_bg, 1.0);
     return;
   }
-  gl_FragColor = texture2D(u_tex, vec2(u, v));
+  vec2 uv = vec2(u, v);
+  vec3 cur = u_hasTex > 0.5 ? texture2D(u_tex, uv).rgb : u_bg;
+  if (u_mix < 1.0) {
+    vec3 prev = u_hasPrev > 0.5 ? texture2D(u_prev, uv).rgb : u_bg;
+    // Blend in (approximately) linear light so the change reads as real
+    // illumination shifting, not a muddy dip through grey.
+    cur = sqrt(mix(prev * prev, cur * cur, u_mix));
+  }
+  gl_FragColor = vec4(cur, 1.0);
 }`;
 
 function compile(gl: WebGLRenderingContext, type: number, source: string): WebGLShader | null {
@@ -95,11 +135,27 @@ function createWebGLRenderer(canvas: HTMLCanvasElement, onRestored: () => void):
   if (!gl) return null;
 
   let program: WebGLProgram | null = null;
-  let texture: WebGLTexture | null = null;
+  let texture: WebGLTexture | null = null; // current image
+  let prevTexture: WebGLTexture | null = null; // image being faded out
   let uniforms: Record<string, WebGLUniformLocation | null> = {};
   let currentImage: HTMLImageElement | null = null;
   let hasTexture = false;
+  let hasPrev = false;
   let lost = false;
+  const fade = new Crossfade();
+
+  const createTexture = () => {
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    // CLAMP + LINEAR (no mipmaps) is valid for non-power-of-two textures in WebGL1
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    // 1x1 placeholder so an unused sampler is always complete
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array([239, 236, 230]));
+    return tex;
+  };
 
   const init = (): boolean => {
     const vs = compile(gl, gl.VERTEX_SHADER, VERTEX_SHADER);
@@ -126,27 +182,36 @@ function createWebGLRenderer(canvas: HTMLCanvasElement, onRestored: () => void):
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
 
     uniforms = {};
-    for (const name of ['u_tex', 'u_tanHalf', 'u_yaw', 'u_pitch', 'u_vCoverage', 'u_hasTex', 'u_bg']) {
+    for (const name of [
+      'u_tex',
+      'u_prev',
+      'u_mix',
+      'u_hasPrev',
+      'u_tanHalf',
+      'u_yaw',
+      'u_pitch',
+      'u_vCoverage',
+      'u_hasTex',
+      'u_bg',
+    ]) {
       uniforms[name] = gl.getUniformLocation(program, name);
     }
     gl.uniform1i(uniforms.u_tex, 0);
+    gl.uniform1i(uniforms.u_prev, 1);
     gl.uniform3f(uniforms.u_bg, BG[0], BG[1], BG[2]);
 
-    texture = gl.createTexture();
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    // CLAMP + LINEAR (no mipmaps) is valid for non-power-of-two textures in WebGL1
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    texture = createTexture();
+    prevTexture = createTexture();
     hasTexture = false;
+    hasPrev = false;
+    fade.stop();
     return true;
   };
 
   const upload = (img: HTMLImageElement) => {
     if (lost || !texture) return;
     const maxSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
+    gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     try {
@@ -179,14 +244,32 @@ function createWebGLRenderer(canvas: HTMLCanvasElement, onRestored: () => void):
   return {
     kind: 'webgl',
     projection: 'rectilinear',
-    setImage(img) {
+    setImage(img, fadeMs = 0) {
       if (img === currentImage) return;
+      if (fadeMs > 0 && !lost) {
+        // Keep what is on screen in the "previous" slot and fade from it
+        if (hasTexture) {
+          [texture, prevTexture] = [prevTexture, texture];
+          hasPrev = true;
+        } else {
+          hasPrev = false; // first image: fade in from the background
+        }
+        fade.begin(fadeMs);
+      } else {
+        hasPrev = false;
+        fade.stop();
+      }
       currentImage = img;
       if (img) upload(img);
       else hasTexture = false;
     },
-    render(camera, verticalCoverage) {
+    isTransitioning() {
+      return fade.active;
+    },
+    render(camera, verticalCoverage, now) {
       if (lost || !program) return;
+      const mix = fade.progress(now);
+      if (mix >= 1) hasPrev = false;
       const w = canvas.width;
       const h = canvas.height;
       if (!w || !h) return;
@@ -197,6 +280,12 @@ function createWebGLRenderer(canvas: HTMLCanvasElement, onRestored: () => void):
       gl.uniform1f(uniforms.u_pitch, camera.vlookat * DEG);
       gl.uniform1f(uniforms.u_vCoverage, verticalCoverage * DEG);
       gl.uniform1f(uniforms.u_hasTex, hasTexture ? 1 : 0);
+      gl.uniform1f(uniforms.u_mix, mix);
+      gl.uniform1f(uniforms.u_hasPrev, hasPrev ? 1 : 0);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, prevTexture);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     },
     dispose() {
@@ -204,6 +293,7 @@ function createWebGLRenderer(canvas: HTMLCanvasElement, onRestored: () => void):
       canvas.removeEventListener('webglcontextrestored', handleRestored);
       if (!lost) {
         if (texture) gl.deleteTexture(texture);
+        if (prevTexture) gl.deleteTexture(prevTexture);
         if (program) gl.deleteProgram(program);
       }
       currentImage = null;
@@ -215,17 +305,35 @@ function createCanvas2DRenderer(canvas: HTMLCanvasElement): PanoramaRenderer | n
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) return null;
   let image: HTMLImageElement | null = null;
+  let prevImage: HTMLImageElement | null = null;
+  const fade = new Crossfade();
   return {
     kind: 'canvas2d',
     projection: 'linear',
-    setImage(img) {
+    setImage(img, fadeMs = 0) {
+      if (img === image) return;
+      prevImage = fadeMs > 0 ? image : null;
       image = img;
+      if (fadeMs > 0) fade.begin(fadeMs);
+      else fade.stop();
     },
-    render(camera, verticalCoverage) {
-      if (image) renderPanoramaToCanvas(ctx, canvas, image, camera, verticalCoverage);
+    isTransitioning() {
+      return fade.active;
+    },
+    render(camera, verticalCoverage, now) {
+      const mix = fade.progress(now);
+      if (mix >= 1) prevImage = null;
+      if (prevImage) renderPanoramaToCanvas(ctx, canvas, prevImage, camera, verticalCoverage);
+      else {
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = PANORAMA_BG;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+      if (image) renderPanoramaToCanvas(ctx, canvas, image, camera, verticalCoverage, mix, false);
     },
     dispose() {
       image = null;
+      prevImage = null;
     },
   };
 }
