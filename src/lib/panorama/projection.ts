@@ -6,7 +6,7 @@ import { CameraState, MAX_FOV, MIN_FOV } from './types';
  * yaw/pitch lands on screen.
  *
  * Texture mapping is done in normalised UV space (u = yaw / 360, v = pitch / verticalCoverage),
- * so an equirectangular image of ANY pixel size works (e.g. 3840x2144, 8000x4000).
+ * so an equirectangular image of ANY pixel size works (e.g. 5504x3072, 8000x4000).
  *
  * - 'rectilinear': true perspective (WebGL renderer, matches krpano).
  * - 'linear':      flat crop (Canvas2D fallback renderer).

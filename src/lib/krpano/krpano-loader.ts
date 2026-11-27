@@ -80,7 +80,7 @@ export interface PanoramaXmlOptions {
   fov: number;
   minFov: number;
   maxFov: number;
-  /** Vertical degrees covered by the image. Set explicitly so non-2:1 images (3840x2144) map to a full sphere. */
+  /** Vertical degrees covered by the image. Set explicitly so non-2:1 images (5504x3072) map to a full sphere. */
   verticalCoverage: number;
 }
 

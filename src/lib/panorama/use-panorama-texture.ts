@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 
-// Bounded LRU texture cache (decoded 3840x2144 ≈ 33MB each)
-const MAX_CACHE_SIZE = 4;
+// Bounded LRU texture cache (a decoded 5504x3072 image ≈ 68MB, so keep this small for phones)
+const MAX_CACHE_SIZE = 3;
 export const textureCache = new Map<string, HTMLImageElement>();
 
 function cacheTexture(src: string, img: HTMLImageElement) {

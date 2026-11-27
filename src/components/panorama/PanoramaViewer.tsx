@@ -55,8 +55,11 @@ interface PanoramaViewerProps {
 
 type KrpanoStatus = 'checking' | 'ready' | 'unavailable';
 
-/** Caps the GPU fragment workload on large HiDPI screens. */
-const MAX_RENDER_PIXELS = 4_000_000;
+/**
+ * Caps the GPU workload on very large screens. 4K (3840x2160) so fullscreen on
+ * Retina/HiDPI displays renders at native resolution instead of being upscaled.
+ */
+const MAX_RENDER_PIXELS = 3840 * 2160;
 
 export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
   imageSrc,

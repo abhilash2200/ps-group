@@ -7,7 +7,7 @@ export const DEFAULT_FOV = 80;  // Natural immersive perspective
 
 /**
  * Vertical degrees covered by the panorama image (top edge to bottom edge).
- * Images are mapped by normalised UV, so a 3840x2144 (or any size) image is
+ * Images are mapped by normalised UV, so a 5504x3072 (or any size) image is
  * treated as a full 360° x 180° sphere. Lower this for partial panoramas.
  */
 export const DEFAULT_VERTICAL_COVERAGE = 180;

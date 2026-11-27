@@ -6,7 +6,7 @@ export const PANORAMA_BG = '#EFECE6';
 /**
  * Canvas2D fallback renderer (used only when WebGL is unavailable).
  * Flat ('linear') crop of the equirectangular image. Horizontal and vertical
- * pixels-per-degree are computed separately, so non-2:1 images (3840x2144)
+ * pixels-per-degree are computed separately, so non-2:1 images (5504x3072)
  * are not distorted.
  */
 export function renderPanoramaToCanvas(
