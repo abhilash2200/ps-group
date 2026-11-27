@@ -62,6 +62,8 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
   // 2. Modular Texture Hook (Off-thread GPU decode & memory cache)
   const { isLoading, imageLoaded, textureCache } = usePanoramaTexture(imageSrc, requestRender);
 
+  const handleDeselectHotspot = React.useCallback(() => onSelectHotspot(null), [onSelectHotspot]);
+
   // 3. Modular Gestures Hook (Mouse, pinch, wheel, keyboard, gyro)
   const gestures = usePanoramaGestures({
     dimensions,
@@ -73,15 +75,24 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
     velocityRef,
     isDraggingRef,
     requestRender,
-    onSelectHotspot: () => onSelectHotspot(null),
+    onSelectHotspot: handleDeselectHotspot,
     setIsAutoRotate,
   });
 
-  // Track container dimensions
+  // Track container dimensions and sync canvas buffer size outside render loop
   useEffect(() => {
     const updateSize = () => {
       if (containerRef.current) {
         const rect = containerRef.current.getBoundingClientRect();
+        if (canvasRef.current) {
+          const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+          const w = Math.max(1, Math.round(rect.width * dpr));
+          const h = Math.max(1, Math.round(rect.height * dpr));
+          if (canvasRef.current.width !== w || canvasRef.current.height !== h) {
+            canvasRef.current.width = w;
+            canvasRef.current.height = h;
+          }
+        }
         setDimensions({ width: rect.width, height: rect.height });
         requestRender();
       }
@@ -103,9 +114,9 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
           html5: 'auto',
           vars: {
             image: imageSrc,
-            hlookat: camera.hlookat,
-            vlookat: camera.vlookat,
-            fov: camera.fov,
+            hlookat: currentHlookatRef.current,
+            vlookat: currentVlookatRef.current,
+            fov: currentFovRef.current,
           },
           onready: (instance) => {
             krpanoInstanceRef.current = instance;
@@ -118,11 +129,12 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
       isMounted = false;
       removeKrpanoViewer(KRPANO_CONTAINER_ID);
     };
-  }, [imageSrc, camera.hlookat, camera.vlookat, camera.fov]);
+  }, [imageSrc, currentHlookatRef, currentVlookatRef, currentFovRef]);
 
   // On-Demand Render Loop (Runs only when dirty/animating for maximum battery savings)
   useEffect(() => {
     if (isKrpanoReady || !imageLoaded || !canvasRef.current) return;
+    if (!dimensions.width || !dimensions.height) return;
 
     let animationFrameId: number;
     const canvas = canvasRef.current;
@@ -184,7 +196,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
       <div id={KRPANO_CONTAINER_ID} className={cn('absolute inset-0 w-full h-full', isKrpanoReady ? 'block' : 'hidden')} />
 
       {!isKrpanoReady && (
-        <canvas ref={canvasRef} className="absolute inset-0 w-full h-full cursor-grab active:cursor-grabbing object-cover" />
+        <canvas ref={canvasRef} className="absolute inset-0 w-full h-full cursor-grab active:cursor-grabbing block" />
       )}
 
       {isLoading && (

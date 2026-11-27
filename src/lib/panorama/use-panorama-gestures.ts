@@ -35,6 +35,11 @@ export function usePanoramaGestures({
   const [gyroscopeAvailable, setGyroscopeAvailable] = useState<boolean>(false);
   const [gyroscopeActive, setGyroscopeActive] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const onSelectHotspotRef = useRef(onSelectHotspot);
+
+  useEffect(() => {
+    onSelectHotspotRef.current = onSelectHotspot;
+  });
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -157,9 +162,9 @@ export function usePanoramaGestures({
     targetVlookatRef.current = 0;
     targetFovRef.current = DEFAULT_FOV;
     velocityRef.current = { x: 0, y: 0 };
-    if (onSelectHotspot) onSelectHotspot();
+    onSelectHotspotRef.current?.();
     requestRender();
-  }, [targetHlookatRef, targetVlookatRef, targetFovRef, velocityRef, onSelectHotspot, requestRender]);
+  }, [targetHlookatRef, targetVlookatRef, targetFovRef, velocityRef, requestRender]);
 
   const handleResetZoom = useCallback(() => {
     targetFovRef.current = DEFAULT_FOV;

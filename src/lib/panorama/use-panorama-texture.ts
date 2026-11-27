@@ -1,7 +1,20 @@
 import { useState, useEffect } from 'react';
 
-// In-memory texture cache to prevent re-fetching and re-decoding across views
+// Bounded texture cache to keep active textures ready without unbounded memory growth
+const MAX_CACHE_SIZE = 4;
 export const textureCache = new Map<string, HTMLImageElement>();
+
+function cacheTexture(src: string, img: HTMLImageElement) {
+  if (textureCache.has(src)) {
+    textureCache.delete(src);
+  } else if (textureCache.size >= MAX_CACHE_SIZE) {
+    const oldestKey = textureCache.keys().next().value;
+    if (oldestKey) {
+      textureCache.delete(oldestKey);
+    }
+  }
+  textureCache.set(src, img);
+}
 
 export function usePanoramaTexture(imageSrc: string, onTextureLoaded: () => void) {
   const [loadedSrc, setLoadedSrc] = useState<string | null>(() => {
@@ -15,6 +28,10 @@ export function usePanoramaTexture(imageSrc: string, onTextureLoaded: () => void
     let isCurrent = true;
 
     if (textureCache.has(imageSrc)) {
+      const cachedImg = textureCache.get(imageSrc);
+      if (cachedImg) {
+        cacheTexture(imageSrc, cachedImg);
+      }
       queueMicrotask(() => {
         if (isCurrent) {
           setLoadedSrc(imageSrc);
@@ -29,7 +46,7 @@ export function usePanoramaTexture(imageSrc: string, onTextureLoaded: () => void
 
     const onImageReady = () => {
       if (!isCurrent) return;
-      textureCache.set(imageSrc, img);
+      cacheTexture(imageSrc, img);
       setLoadedSrc(imageSrc);
       onTextureLoaded();
     };
