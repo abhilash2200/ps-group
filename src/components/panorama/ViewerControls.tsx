@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Hotspot } from '@/types/project';
-import { DEFAULT_FOV, MAX_FOV, MIN_FOV } from '@/lib/panorama/types';
+import { DEFAULT_FOV, MAX_FOV, MIN_FOV, ZOOM_REFERENCE_FOV } from '@/lib/panorama/types';
 
 export type ControlsPanel = 'landmarks' | 'help' | null;
 
@@ -122,7 +122,7 @@ const ZoomSlider: React.FC<{ fov: number; onSetFov: (fov: number) => void }> = (
       aria-valuemin={1}
       aria-valuemax={Math.round((MAX_FOV / MIN_FOV) * 10) / 10}
       aria-valuenow={Math.round((MAX_FOV / fov) * 10) / 10}
-      aria-valuetext={`${(DEFAULT_FOV / fov).toFixed(1)}x`}
+      aria-valuetext={`${(ZOOM_REFERENCE_FOV / fov).toFixed(1)}x`}
       onKeyDown={onKeyDown}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -192,7 +192,7 @@ export const ViewerControls: React.FC<ViewerControlsProps> = ({
   onOpenPanelChange,
 }) => {
   const rootRef = useRef<HTMLDivElement>(null);
-  const zoomMultiplier = DEFAULT_FOV / fov;
+  const zoomMultiplier = ZOOM_REFERENCE_FOV / fov;
 
   // Close popovers on outside click / Escape
   useEffect(() => {

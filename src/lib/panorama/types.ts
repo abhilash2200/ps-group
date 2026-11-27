@@ -2,8 +2,11 @@ export const KRPANO_CONTAINER_ID = 'krpano-viewport-container';
 export const KRPANO_VIEWER_ID = 'krpano-viewer';
 
 export const MIN_FOV = 28;      // Deep zoom in
-export const MAX_FOV = 110;     // Wide panorama overview
-export const DEFAULT_FOV = 80;  // Natural immersive perspective
+export const MAX_FOV = 120;     // Widest overview
+/** FOV that the zoom label calls "1.0x". */
+export const ZOOM_REFERENCE_FOV = 80;
+/** Starting / reset view: wide overview, shown as 0.7x (80 / 0.7 ≈ 114°). */
+export const DEFAULT_FOV = Math.round(ZOOM_REFERENCE_FOV / 0.7);
 
 /**
  * Vertical degrees covered by the panorama image (top edge to bottom edge).
