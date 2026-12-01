@@ -61,17 +61,15 @@ export default function HomePage() {
 
       {/* Top bar: logo (left) + floor / time-of-day views (right) */}
       <div className="absolute top-4 inset-x-4 sm:top-6 sm:inset-x-8 z-30 flex flex-wrap items-start justify-between gap-3 pointer-events-none">
-        <div className="pointer-events-auto rounded-2xl bg-white/90 px-3 py-2 shadow-xl backdrop-blur-md border border-black/10">
-          <Image
-            src="/logo.png"
-            alt="PS Group"
-            width={800}
-            height={229}
-            loading="eager"
-            draggable={false}
-            className="h-7 sm:h-9 w-auto"
-          />
-        </div>
+        <Image
+          src="/logo.png"
+          alt="PS Group"
+          width={718}
+          height={135}
+          loading="eager"
+          draggable={false}
+          className="pointer-events-auto h-6 sm:h-8 w-auto drop-shadow-[0_1px_8px_rgba(255,255,255,0.85)]"
+        />
 
         <div className="pointer-events-auto glass-panel rounded-full p-1.5 shadow-xl flex items-center gap-1.5 border border-black/10 select-none">
           {/* Floor Dropdown Selector */}
