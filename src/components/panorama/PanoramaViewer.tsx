@@ -56,8 +56,8 @@ interface PanoramaViewerProps {
   /** Images likely to be shown next (e.g. the other times of day) – fetched in the background. */
   preloadSrcs?: string[];
   /**
-   * Opening shot (see intro-shot.ts), read on first render. 'hold': a still little
-   * planet (behind the intro screen). 'play': it turns, then lands in the normal view.
+   * Opening shot (see intro-shot.ts), read on first render. 'hold': wait as a still
+   * little planet. 'play': it turns, then lands in the normal view.
    */
   intro?: 'hold' | 'play';
   /** Called once the first image (preview or full) has been handed to the renderer. */
@@ -73,6 +73,7 @@ type KrpanoStatus = 'checking' | 'ready' | 'unavailable';
 
 /** Crossfade timings (ms). Time-of-day is slower so it reads as the light changing. */
 const FADE_FIRST_LOAD_MS = 700;
+const FADE_FIRST_LOAD_INTRO_MS = 1200; // the opening planet fades in more gently
 const FADE_TIME_OF_DAY_MS = 1600;
 const FADE_FLOOR_MS = 1100;
 const FADE_SHARPEN_MS = 450; // preview -> full resolution of the same view
@@ -453,7 +454,9 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
     const floorChanged = shown !== null && shown.floor !== floorLabel;
     const sharpening = shown?.preview === true && !displayIsPreview && !floorChanged;
     const fadeMs = !shown
-      ? FADE_FIRST_LOAD_MS
+      ? introShotRef.current
+        ? FADE_FIRST_LOAD_INTRO_MS
+        : FADE_FIRST_LOAD_MS
       : sharpening
         ? FADE_SHARPEN_MS
         : floorChanged
@@ -628,14 +631,19 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
       )}
 
       {/* First load: full overlay. Later switches: keep the current view, show a small pill. */}
-      {isLoading && !loadedSrc && !displayUrl && (
-        <div className="absolute inset-0 bg-white/70 backdrop-blur-sm z-30 flex flex-col items-center justify-center gap-3 text-stone-900 pointer-events-none">
-          <Loader2 className="w-8 h-8 animate-spin text-[#9E7E52]" />
-          <span className="text-xs uppercase tracking-widest font-mono text-stone-700">
-            Loading {floorLabel} • {timeOfDay.toUpperCase()} view...
-          </span>
-        </div>
-      )}
+      {/* First load only; fades out as the first image fades in */}
+      <div
+        aria-hidden={!(isLoading && !loadedSrc && !displayUrl)}
+        className={cn(
+          'absolute inset-0 bg-white/70 backdrop-blur-sm z-30 flex flex-col items-center justify-center gap-3 text-stone-900 pointer-events-none transition-opacity duration-700',
+          isLoading && !loadedSrc && !displayUrl ? 'opacity-100' : 'opacity-0'
+        )}
+      >
+        <Loader2 className="w-8 h-8 animate-spin text-[#9E7E52]" />
+        <span className="text-xs uppercase tracking-widest font-mono text-stone-700">
+          Loading {floorLabel} • {timeOfDay.toUpperCase()} view...
+        </span>
+      </div>
       {isLoading && (loadedSrc || displayUrl) && !displayIsPreview && (
         <div className="absolute bottom-8 left-1/2 -translate-x-1/2 z-30 pointer-events-none pano-fade-in">
           <div className="glass-panel rounded-full px-4 py-2 flex items-center gap-2 text-[11px] uppercase tracking-widest font-mono text-stone-700">

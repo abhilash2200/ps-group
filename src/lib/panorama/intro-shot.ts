@@ -4,11 +4,11 @@ import { CameraState } from './types';
  * Opening "little planet → landing" shot.
  *
  *  hold:  the panorama as a little planet seen from straight above (stereographic),
- *         turning slowly while the intro screen fades away
+ *         fading in and turning slowly
  *  land:  the camera lifts to the horizon while the projection unrolls back to a
  *         normal view and zooms in; the spin settles exactly on the start heading
  */
-export const INTRO_HOLD_MS = 1100;
+export const INTRO_HOLD_MS = 1500;
 export const INTRO_LAND_MS = 3400;
 const TOTAL_MS = INTRO_HOLD_MS + INTRO_LAND_MS;
 

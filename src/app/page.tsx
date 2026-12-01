@@ -8,7 +8,6 @@ import { PanoramaViewer } from '@/components/panorama/PanoramaViewer';
 import { getImageTier, pickImage } from '@/lib/panorama/image-tier';
 import { FloorDropdown } from '@/components/selectors/FloorDropdown';
 import { TimeSelector } from '@/components/selectors/TimeSelector';
-import { IntroOverlay } from '@/components/intro/IntroOverlay';
 import { cn } from '@/lib/utils';
 
 export default function HomePage() {
@@ -16,13 +15,10 @@ export default function HomePage() {
   const [selectedTime, setSelectedTime] = useState<TimeOfDay>(projectConfig.defaultTimeOfDay);
   const [activeHotspot, setActiveHotspot] = useState<Hotspot | null>(null);
 
-  // Opening: intro image -> fades into the live little planet -> it turns and lands in the view
-  const [introPhase, setIntroPhase] = useState<'loading' | 'reveal' | 'gone'>('loading');
+  // Opening shot: the panorama appears as a turning little planet, then lands in the view
   const [landed, setLanded] = useState(false);
   const [firstImageShown, setFirstImageShown] = useState(false);
   const handleFirstImage = useCallback(() => setFirstImageShown(true), []);
-  const handleIntroReveal = useCallback(() => setIntroPhase('reveal'), []);
-  const handleIntroGone = useCallback(() => setIntroPhase('gone'), []);
   const handleLanded = useCallback(() => setLanded(true), []);
   const reduceMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -68,16 +64,13 @@ export default function HomePage() {
         preloadSrcs={preloadSrcs}
         activeHotspot={activeHotspot}
         onSelectHotspot={setActiveHotspot}
-        intro={reduceMotion ? undefined : introPhase === 'loading' ? 'hold' : 'play'}
+        intro={reduceMotion ? undefined : firstImageShown ? 'play' : 'hold'}
         onFirstImage={handleFirstImage}
         onIntroDone={handleLanded}
         hideControls={!landed && !reduceMotion}
         className="w-full h-full"
       />
 
-      {introPhase !== 'gone' && (
-        <IntroOverlay ready={firstImageShown} onReveal={handleIntroReveal} onDone={handleIntroGone} />
-      )}
 
       {/* Top bar: logo (left) + floor / time-of-day views (right) */}
       <div
