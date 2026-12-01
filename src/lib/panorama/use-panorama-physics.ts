@@ -7,7 +7,7 @@ const FRAME_MS = 1000 / 60;
 const LOOK_EASE = 0.16;          // per 60Hz frame
 const FOV_EASE = 0.14;           // per 60Hz frame
 const INERTIA_DECAY = 0.93;      // per 60Hz frame
-const AUTO_ROTATE_DEG = 0.08;    // per 60Hz frame (~4.8°/s)
+const AUTO_ROTATE_DEG = 0.025;   // per 60Hz frame (~1.5°/s, one turn in ~4 min)
 const MIN_VELOCITY = 0.0003;     // deg/ms
 const SYNC_INTERVAL_MS = 33; // compass / zoom label refresh (~30fps); pins update every frame
 

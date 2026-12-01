@@ -72,6 +72,10 @@ interface PanoramaViewerProps {
 type KrpanoStatus = 'checking' | 'ready' | 'unavailable';
 
 /** Crossfade timings (ms). Time-of-day is slower so it reads as the light changing. */
+/** A landmark's name shows while its pin is within this fraction of the screen width from the centre. */
+const FOCUS_ENTER = 0.17;
+const FOCUS_EXIT = 0.23;
+
 const FADE_FIRST_LOAD_MS = 700;
 const FADE_FIRST_LOAD_INTRO_MS = 1200; // the opening planet fades in more gently
 const FADE_TIME_OF_DAY_MS = 1600;
@@ -176,6 +180,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
 
   const positionPins = useCallback((project: (yaw: number, pitch: number) => ScreenPoint) => {
     pinsDirtyRef.current = false;
+    const { width } = viewportRef.current;
     const place = (id: string, yaw: number, pitch: number) => {
       const el = pinElsRef.current.get(id);
       if (!el) return;
@@ -184,10 +189,18 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
       if (visible) el.style.transform = `translate3d(${p.x}px, ${p.y}px, 0) translate(-50%, -50%)`;
       const flag = visible ? 'true' : 'false';
       if (el.dataset.visible !== flag) el.dataset.visible = flag;
+
+      // "In focus" = near the middle of the screen, where the camera is pointing.
+      // Wider exit than entry so a pin sitting on the edge doesn't flicker.
+      const offset = width ? Math.abs(p.x - width / 2) / width : 1;
+      const wasFocused = el.dataset.focus === 'true';
+      const focused = visible && offset < (wasFocused ? FOCUS_EXIT : FOCUS_ENTER);
+      const focusFlag = focused ? 'true' : 'false';
+      if (el.dataset.focus !== focusFlag) el.dataset.focus = focusFlag;
     };
     for (const h of hotspotsRef.current) place(h.id, h.yaw, h.pitch);
     for (const p of picksRef.current) place(p.id, p.yaw, p.pitch);
-  }, []);
+  }, [viewportRef]);
 
   const handleDeselectHotspot = useCallback(() => onSelectHotspot(null), [onSelectHotspot]);
 
@@ -344,12 +357,16 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
     onIntroDoneRef.current = onIntroDone;
   }, [onIntroDone]);
 
-  /** Ends the shot on its final pose and hands the camera to the normal controls. */
+  /**
+   * Ends the shot on its final pose and hands the camera to the normal controls,
+   * which start slowly auto-rotating (any drag, key or landmark click stops it).
+   */
   const finishIntro = useCallback(() => {
     const shot = introShotRef.current;
     if (!shot) return;
     introShotRef.current = null;
     jumpTo(shot.endYaw, 0, DEFAULT_FOV);
+    setIsAutoRotate(true);
     pinsDirtyRef.current = true;
     onIntroDoneRef.current?.();
   }, [jumpTo]);

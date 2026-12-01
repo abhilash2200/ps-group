@@ -2,7 +2,8 @@
 
 import React from 'react';
 import { Hotspot } from '@/types/project';
-import { MapPin, X, Navigation } from 'lucide-react';
+import { X, Navigation } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 interface HotspotOverlayProps {
   hotspots: Hotspot[];
@@ -34,15 +35,16 @@ const HotspotOverlayImpl: React.FC<HotspotOverlayProps> = ({
               return () => registerPin(hotspot.id, null);
             }}
             data-visible="false"
+            data-focus="false"
             style={{ willChange: 'transform' }}
-            className="absolute top-0 left-0 pointer-events-auto transition-opacity duration-300 data-[visible=false]:opacity-0 data-[visible=false]:pointer-events-none"
+            className="group/pin absolute top-0 left-0 pointer-events-auto transition-opacity duration-300 data-[visible=false]:opacity-0 data-[visible=false]:pointer-events-none"
             data-pano-ui
           >
-            {/* Interactive Pin Marker */}
             <button
               onClick={() => onSelectHotspot(isActive ? null : hotspot)}
-              className="group relative flex items-center justify-center p-2 rounded-full cursor-pointer focus:outline-none"
+              className="group relative flex items-center justify-center p-2 rounded-full cursor-pointer focus:outline-none focus-visible:outline-2 focus-visible:outline-[#9E7E52]"
               aria-label={`View landmark ${hotspot.name}`}
+              aria-pressed={isActive}
             >
               {/* Radar pulse aura */}
               <span className="absolute w-8 h-8 rounded-full bg-[#9E7E52]/25 animate-ping" />
@@ -53,14 +55,38 @@ const HotspotOverlayImpl: React.FC<HotspotOverlayProps> = ({
                 <span className="w-1.5 h-1.5 rounded-full bg-[#9E7E52]" />
               </span>
 
-              {/* Tooltip on hover */}
-              {!isActive && (
-                <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 hidden group-hover:flex items-center gap-1.5 px-3 py-1.5 rounded-lg glass-panel text-[11px] text-stone-900 whitespace-nowrap shadow-xl border border-black/10 pointer-events-none">
-                  <MapPin className="w-3 h-3 text-[#9E7E52]" />
-                  <span className="font-medium">{hotspot.name}</span>
-                  <span className="text-stone-500">({hotspot.distance})</span>
-                </div>
-              )}
+              {/*
+                Name tag: pops up when the landmark is in focus (near the middle of the
+                screen), hovered, keyboard-focused or selected. The stem grows up first,
+                then the tag rises in; leaving is quicker.
+              */}
+              <span className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 flex flex-col items-center">
+                <span
+                  className={cn(
+                    'whitespace-nowrap rounded-md px-2.5 py-1 text-[11px] font-medium tracking-wide shadow-lg',
+                    'pointer-events-none group-data-[focus=true]/pin:pointer-events-auto group-hover/pin:pointer-events-auto',
+                    isActive && 'pointer-events-auto',
+                    'opacity-0 translate-y-1.5 scale-90 transition-[opacity,transform,background-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]',
+                    'group-data-[focus=true]/pin:opacity-100 group-data-[focus=true]/pin:translate-y-0 group-data-[focus=true]/pin:scale-100 group-data-[focus=true]/pin:delay-150',
+                    'group-hover/pin:opacity-100 group-hover/pin:translate-y-0 group-hover/pin:scale-100',
+                    'group-has-[:focus-visible]/pin:opacity-100 group-has-[:focus-visible]/pin:translate-y-0 group-has-[:focus-visible]/pin:scale-100',
+                    isActive && 'opacity-100 translate-y-0 scale-100',
+                    isActive
+                      ? 'bg-[#9E7E52] text-white'
+                      : 'bg-[#18191B]/85 text-white backdrop-blur-sm group-hover:bg-[#18191B]'
+                  )}
+                >
+                  {hotspot.name}
+                </span>
+                <span
+                  className={cn(
+                    'h-9 w-px origin-bottom bg-gradient-to-b from-white to-white/40 shadow-[0_0_2px_rgba(0,0,0,0.35)]',
+                    'scale-y-0 transition-transform duration-300 ease-out',
+                    'group-data-[focus=true]/pin:scale-y-100 group-hover/pin:scale-y-100 group-has-[:focus-visible]/pin:scale-y-100',
+                    isActive && 'scale-y-100'
+                  )}
+                />
+              </span>
             </button>
           </div>
         );
