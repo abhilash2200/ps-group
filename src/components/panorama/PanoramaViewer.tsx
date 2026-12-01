@@ -4,7 +4,6 @@ import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { Hotspot, TimeOfDay } from '@/types/project';
 import { HotspotOverlay } from '@/components/panorama/HotspotOverlay';
 import { ControlsPanel, ViewerControls } from '@/components/panorama/ViewerControls';
-import { Compass, CompassProps } from '@/components/panorama/Compass';
 import { ViewGuide } from '@/components/panorama/ViewGuide';
 import { HotspotPicker, PickedPoint, usePickMode } from '@/components/panorama/HotspotPicker';
 import {
@@ -21,17 +20,14 @@ import { cn } from '@/lib/utils';
 import {
   DEFAULT_FOV,
   DEFAULT_VERTICAL_COVERAGE,
-  Dimensions,
   KRPANO_CONTAINER_ID,
   KRPANO_VIEWER_ID,
   MAX_FOV,
   MIN_FOV,
 } from '@/lib/panorama/types';
 import {
-  ProjectionMode,
   ScreenPoint,
   clamp,
-  getViewFov,
   isInFrontOfCamera,
   screenToSphere,
   sphereToScreen,
@@ -58,8 +54,6 @@ interface PanoramaViewerProps {
   verticalCoverage?: number;
   /** Images likely to be shown next (e.g. the other times of day) – fetched in the background. */
   preloadSrcs?: string[];
-  /** Panorama yaw (degrees) that faces true north – drives the compass. */
-  northYaw?: number;
   className?: string;
 }
 
@@ -76,14 +70,6 @@ const FADE_SHARPEN_MS = 450; // preview -> full resolution of the same view
  * Retina/HiDPI displays renders at native resolution instead of being upscaled.
  */
 const MAX_RENDER_PIXELS = 3840 * 2160;
-
-/** Compass that subscribes to the camera store (re-renders on its own, not the viewer). */
-const LiveCompass: React.FC<
-  Omit<CompassProps, 'heading' | 'hfov'> & { store: CameraStore; width: number; height: number; mode: ProjectionMode }
-> = ({ store, width, height, mode, ...props }) => {
-  const camera = useCamera(store);
-  return <Compass {...props} heading={camera.hlookat} hfov={getViewFov(camera.fov, width, height, mode).hfov} />;
-};
 
 /** Controls that subscribe to the camera store for the live zoom value. */
 const LiveViewerControls: React.FC<
@@ -103,14 +89,11 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
   onSelectHotspot,
   verticalCoverage = DEFAULT_VERTICAL_COVERAGE,
   preloadSrcs,
-  northYaw = 0,
   className,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<PanoramaRenderer | null>(null);
-  const [dimensions, setDimensions] = useState<Dimensions>({ width: 0, height: 0 });
-  const [projection, setProjection] = useState<ProjectionMode>('rectilinear');
   const [rendererFailed, setRendererFailed] = useState(false);
   const [isAutoRotate, setIsAutoRotate] = useState(false);
   const [openPanel, setOpenPanel] = useState<ControlsPanel>(null);
@@ -229,9 +212,6 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
         }
       }
       viewportRef.current = { width: rect.width, height: rect.height };
-      setDimensions((prev) =>
-        prev.width === rect.width && prev.height === rect.height ? prev : { width: rect.width, height: rect.height }
-      );
       requestRender();
     };
     update();
@@ -337,6 +317,9 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
 
   // ---------- Built-in engine: renderer + on-demand render loop ----------
 
+  /** What the current renderer is showing. Cleared with the renderer, so a new one gets the image again. */
+  const shownRef = useRef<{ url: string; floor: string; preview: boolean } | null>(null);
+
   useEffect(() => {
     if (!isCanvasMode) return;
     const canvas = canvasRef.current;
@@ -349,7 +332,6 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
     }
     rendererRef.current = renderer;
     projectionRef.current = renderer.projection;
-    queueMicrotask(() => setProjection(renderer.projection));
 
     let raf = 0;
     let lastTime = 0;
@@ -382,6 +364,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
       wakeRef.current = null;
       renderer.dispose();
       rendererRef.current = null;
+      shownRef.current = null;
     };
   }, [
     isCanvasMode,
@@ -399,7 +382,6 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
   // Swap in the newly loaded texture with a crossfade. The previous view stays on
   // screen while the next one loads, then the light "shifts" into the new one.
   // On first load a tiny preview appears instantly and sharpens into the full image.
-  const shownRef = useRef<{ url: string; floor: string; preview: boolean } | null>(null);
   const floorPulseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (!isCanvasMode || !displayUrl) return;
@@ -492,8 +474,6 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
     if (hotspot) lookTo(hotspot.yaw, hotspot.pitch, Math.min(cameraStore.get().fov, 60));
     onSelectHotspot(hotspot);
   };
-
-  const handleFaceNorth = () => lookTo(northYaw, cameraStore.get().vlookat);
 
   // Fullscreen: fade the controls out after a few idle seconds, back on any activity
   useEffect(() => {
@@ -620,25 +600,14 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
         <ViewGuide />
       )}
 
+      {/* Control bar: bottom-center */}
       <div
         className={cn(
-          'absolute bottom-6 sm:bottom-8 right-4 sm:right-8 z-30 flex flex-col items-end gap-3 transition-opacity duration-500',
+          'absolute bottom-4 sm:bottom-8 left-1/2 -translate-x-1/2 z-30 transition-opacity duration-500',
           controlsHidden ? 'opacity-0 pointer-events-none' : 'opacity-100 pointer-events-auto'
         )}
         data-pano-ui
       >
-        <div className="[@media(max-height:560px)]:hidden">
-          <LiveCompass
-            store={cameraStore}
-            width={dimensions.width}
-            height={dimensions.height}
-            mode={krpano ? 'rectilinear' : projection}
-            northYaw={northYaw}
-            hotspots={hotspots}
-            activeHotspotId={activeHotspot?.id}
-            onFaceNorth={handleFaceNorth}
-          />
-        </div>
         <LiveViewerControls
           store={cameraStore}
           onSetFov={onSetFov}

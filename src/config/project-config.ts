@@ -1,4 +1,14 @@
-import { ProjectConfig } from '@/types/project';
+import { PanoramaTiers, ProjectConfig, TimeOfDay } from '@/types/project';
+import manifest from '@/config/panorama-manifest.json';
+
+/** Image tiers for a floor, from the manifest written by `npm run panoramas`. */
+function floorImages(floorId: string): Record<TimeOfDay, PanoramaTiers> {
+  const images = (manifest as Record<string, Partial<Record<TimeOfDay, PanoramaTiers>>>)[floorId];
+  if (!images?.day || !images.sunset || !images.night) {
+    throw new Error(`Missing panoramas for ${floorId}: add raw-panoramas/${floorId}/{day,sunset,night}.png and run \`npm run panoramas\``);
+  }
+  return { day: images.day, sunset: images.sunset, night: images.night };
+}
 
 export const projectConfig: ProjectConfig = {
   projectName: "The Aurelia Residences",
@@ -18,21 +28,21 @@ export const projectConfig: ProjectConfig = {
   defaultTimeOfDay: "day",
   floors: [
     {
+      id: "floor-10",
+      label: "Floor 10",
+      floorNumber: 10,
+      elevation: "38m / 125 ft",
+      subtitle: "Low-Rise Streetscape & Greenery",
+      images: floorImages("floor-10"),
+      hotspots: [],
+    },
+    {
       id: "floor-20",
       label: "Floor 20",
       floorNumber: 20,
       elevation: "75m / 246 ft",
       subtitle: "Mid-Rise Skyline & Urban Canopy",
-      views: {
-        day: "/panoramas/floor-20/day.webp",
-        sunset: "/panoramas/floor-20/evening.webp",
-        night: "/panoramas/floor-20/night.webp",
-      },
-      previews: {
-        day: "/panoramas/floor-20/day-preview.webp",
-        sunset: "/panoramas/floor-20/evening-preview.webp",
-        night: "/panoramas/floor-20/night-preview.webp",
-      },
+      images: floorImages("floor-20"),
       hotspots: [
         {
           id: "hs-marina",
@@ -82,16 +92,7 @@ export const projectConfig: ProjectConfig = {
       floorNumber: 40,
       elevation: "150m / 492 ft",
       subtitle: "Penthouse Horizon Deck (Infinity 360°)",
-      views: {
-        day: "/panoramas/floor-40/day.webp",
-        sunset: "/panoramas/floor-40/evening.webp",
-        night: "/panoramas/floor-40/night.webp",
-      },
-      previews: {
-        day: "/panoramas/floor-40/day-preview.webp",
-        sunset: "/panoramas/floor-40/evening-preview.webp",
-        night: "/panoramas/floor-40/night-preview.webp",
-      },
+      images: floorImages("floor-40"),
       hotspots: [
         {
           id: "hs-financial",
