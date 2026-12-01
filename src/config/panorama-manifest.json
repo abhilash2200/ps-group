@@ -1,0 +1,206 @@
+{
+  "floor-10": {
+    "day": {
+      "preview": {
+        "src": "/panoramas/floor-10/day-preview.webp",
+        "width": 1280,
+        "height": 720
+      },
+      "medium": {
+        "src": "/panoramas/floor-10/day-medium.webp",
+        "width": 2048,
+        "height": 1152
+      },
+      "full": {
+        "src": "/panoramas/floor-10/day.webp",
+        "width": 3840,
+        "height": 2160
+      },
+      "large": {
+        "src": "/panoramas/floor-10/day.webp",
+        "width": 3840,
+        "height": 2160
+      }
+    },
+    "sunset": {
+      "preview": {
+        "src": "/panoramas/floor-10/sunset-preview.webp",
+        "width": 1280,
+        "height": 720
+      },
+      "medium": {
+        "src": "/panoramas/floor-10/sunset-medium.webp",
+        "width": 2048,
+        "height": 1152
+      },
+      "full": {
+        "src": "/panoramas/floor-10/sunset.webp",
+        "width": 3840,
+        "height": 2160
+      },
+      "large": {
+        "src": "/panoramas/floor-10/sunset.webp",
+        "width": 3840,
+        "height": 2160
+      }
+    },
+    "night": {
+      "preview": {
+        "src": "/panoramas/floor-10/night-preview.webp",
+        "width": 1280,
+        "height": 720
+      },
+      "medium": {
+        "src": "/panoramas/floor-10/night-medium.webp",
+        "width": 2048,
+        "height": 1152
+      },
+      "full": {
+        "src": "/panoramas/floor-10/night.webp",
+        "width": 3840,
+        "height": 2160
+      },
+      "large": {
+        "src": "/panoramas/floor-10/night.webp",
+        "width": 3840,
+        "height": 2160
+      }
+    }
+  },
+  "floor-20": {
+    "day": {
+      "preview": {
+        "src": "/panoramas/floor-20/day-preview.webp",
+        "width": 1280,
+        "height": 720
+      },
+      "medium": {
+        "src": "/panoramas/floor-20/day-medium.webp",
+        "width": 2048,
+        "height": 1152
+      },
+      "full": {
+        "src": "/panoramas/floor-20/day.webp",
+        "width": 3840,
+        "height": 2160
+      },
+      "large": {
+        "src": "/panoramas/floor-20/day.webp",
+        "width": 3840,
+        "height": 2160
+      }
+    },
+    "sunset": {
+      "preview": {
+        "src": "/panoramas/floor-20/sunset-preview.webp",
+        "width": 1280,
+        "height": 720
+      },
+      "medium": {
+        "src": "/panoramas/floor-20/sunset-medium.webp",
+        "width": 2048,
+        "height": 1152
+      },
+      "full": {
+        "src": "/panoramas/floor-20/sunset.webp",
+        "width": 3840,
+        "height": 2160
+      },
+      "large": {
+        "src": "/panoramas/floor-20/sunset.webp",
+        "width": 3840,
+        "height": 2160
+      }
+    },
+    "night": {
+      "preview": {
+        "src": "/panoramas/floor-20/night-preview.webp",
+        "width": 1280,
+        "height": 720
+      },
+      "medium": {
+        "src": "/panoramas/floor-20/night-medium.webp",
+        "width": 2048,
+        "height": 1152
+      },
+      "full": {
+        "src": "/panoramas/floor-20/night.webp",
+        "width": 3840,
+        "height": 2160
+      },
+      "large": {
+        "src": "/panoramas/floor-20/night.webp",
+        "width": 3840,
+        "height": 2160
+      }
+    }
+  },
+  "floor-40": {
+    "day": {
+      "preview": {
+        "src": "/panoramas/floor-40/day-preview.webp",
+        "width": 1280,
+        "height": 720
+      },
+      "medium": {
+        "src": "/panoramas/floor-40/day-medium.webp",
+        "width": 2048,
+        "height": 1152
+      },
+      "full": {
+        "src": "/panoramas/floor-40/day.webp",
+        "width": 3840,
+        "height": 2160
+      },
+      "large": {
+        "src": "/panoramas/floor-40/day.webp",
+        "width": 3840,
+        "height": 2160
+      }
+    },
+    "sunset": {
+      "preview": {
+        "src": "/panoramas/floor-40/sunset-preview.webp",
+        "width": 1280,
+        "height": 720
+      },
+      "medium": {
+        "src": "/panoramas/floor-40/sunset-medium.webp",
+        "width": 2048,
+        "height": 1152
+      },
+      "full": {
+        "src": "/panoramas/floor-40/sunset.webp",
+        "width": 3840,
+        "height": 2160
+      },
+      "large": {
+        "src": "/panoramas/floor-40/sunset.webp",
+        "width": 3840,
+        "height": 2160
+      }
+    },
+    "night": {
+      "preview": {
+        "src": "/panoramas/floor-40/night-preview.webp",
+        "width": 1280,
+        "height": 720
+      },
+      "medium": {
+        "src": "/panoramas/floor-40/night-medium.webp",
+        "width": 2048,
+        "height": 1152
+      },
+      "full": {
+        "src": "/panoramas/floor-40/night.webp",
+        "width": 3840,
+        "height": 2160
+      },
+      "large": {
+        "src": "/panoramas/floor-40/night.webp",
+        "width": 3840,
+        "height": 2160
+      }
+    }
+  }
+}

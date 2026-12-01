@@ -1,5 +1,5 @@
 import { CameraState } from './types';
-import { ProjectionMode, getViewFov } from './projection';
+import { ProjectionMode } from './projection';
 import { PANORAMA_BG, renderPanoramaToCanvas } from './canvas-renderer';
 import { TextureSource, getSourceSize } from './use-panorama-texture';
 
@@ -47,15 +47,15 @@ class Crossfade {
   }
 }
 
-// The view ray is linear in screen position, so it is rotated once per vertex
-// and interpolated; the fragment shader only does the equirectangular lookup.
+// The point on the projection plane is linear in screen position, so it is
+// interpolated from the vertices; the fragment shader turns it into a view ray
+// (which is non-linear once the fisheye blend is on) and does the lookup.
 const VERTEX_SHADER = `
 attribute vec2 a_pos;
 uniform vec2 u_tanHalf;
-uniform mat3 u_rot;
-varying vec3 v_ray;
+varying vec2 v_plane;
 void main() {
-  v_ray = u_rot * vec3(a_pos * u_tanHalf, 1.0);
+  v_plane = a_pos * u_tanHalf;
   gl_Position = vec4(a_pos, 0.0, 1.0);
 }`;
 
@@ -65,7 +65,9 @@ precision highp float;
 #else
 precision mediump float;
 #endif
-varying vec3 v_ray;
+varying vec2 v_plane;
+uniform mat3 u_rot;
+uniform float u_fisheye;
 uniform sampler2D u_tex;
 uniform sampler2D u_prev;
 uniform float u_mix;
@@ -76,7 +78,20 @@ uniform vec3 u_bg;
 const float INV_TWO_PI = 0.15915494309189535;
 
 void main() {
-  vec3 w = normalize(v_ray);
+  // General perspective projection with the eye at distance d behind the sphere
+  // centre: d = 0 is rectilinear, d = 1 is stereographic (little planet).
+  vec3 p;
+  if (u_fisheye <= 0.0) {
+    p = vec3(v_plane, 1.0);
+  } else {
+    float d = u_fisheye;
+    vec3 dir = vec3(v_plane, 1.0 + d);
+    float a = dot(dir, dir);
+    float b = d * (1.0 + d);
+    float t = (b + sqrt(max(b * b - a * (d * d - 1.0), 0.0))) / a;
+    p = vec3(0.0, 0.0, -d) + t * dir;
+  }
+  vec3 w = normalize(u_rot * p);
   float u = fract(atan(w.x, w.z) * INV_TWO_PI + 0.5);
   float v = 0.5 - asin(clamp(w.y, -1.0, 1.0)) / u_vCoverage;
   if (v < 0.0 || v > 1.0) {
@@ -201,7 +216,7 @@ function createWebGLRenderer(canvas: HTMLCanvasElement, onNeedsRender: () => voi
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
 
     uniforms = {};
-    for (const name of ['u_tex', 'u_prev', 'u_mix', 'u_hasPrev', 'u_tanHalf', 'u_rot', 'u_vCoverage', 'u_hasTex', 'u_bg']) {
+    for (const name of ['u_tex', 'u_prev', 'u_mix', 'u_hasPrev', 'u_tanHalf', 'u_rot', 'u_fisheye', 'u_vCoverage', 'u_hasTex', 'u_bg']) {
       uniforms[name] = gl.getUniformLocation(program, name);
     }
     gl.uniform1i(uniforms.u_tex, 0);
@@ -373,11 +388,17 @@ function createWebGLRenderer(canvas: HTMLCanvasElement, onNeedsRender: () => voi
       if (!w || !h) return;
       const mix = fade.progress(now);
       if (mix >= 1) hasPrev = false;
-      const { hfov, vfov } = getViewFov(camera.fov, w, h, 'rectilinear');
+      // Half-extent of the projection plane along the larger screen axis; the
+      // other axis scales linearly (the plane is flat for any fisheye amount).
+      const d = camera.fisheye ?? 0;
+      const half = (camera.fov * DEG) / 2;
+      const extent = d > 0 ? ((1 + d) * Math.sin(half)) / (d + Math.cos(half)) : Math.tan(half);
+      const ratio = Math.min(w, h) / Math.max(w, h);
 
       gl.viewport(0, 0, w, h);
-      gl.uniform2f(uniforms.u_tanHalf, Math.tan((hfov * DEG) / 2), Math.tan((vfov * DEG) / 2));
+      gl.uniform2f(uniforms.u_tanHalf, w >= h ? extent : extent * ratio, w >= h ? extent * ratio : extent);
       gl.uniformMatrix3fv(uniforms.u_rot, false, rotationMatrix(camera.hlookat, camera.vlookat));
+      gl.uniform1f(uniforms.u_fisheye, d);
       gl.uniform1f(uniforms.u_vCoverage, verticalCoverage * DEG);
       gl.uniform1f(uniforms.u_hasTex, hasTexture ? 1 : 0);
       gl.uniform1f(uniforms.u_mix, mix);

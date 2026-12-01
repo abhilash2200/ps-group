@@ -9,10 +9,21 @@ export function getSourceSize(src: TextureSource): { width: number; height: numb
     : { width: src.width, height: src.height };
 }
 
-/** Small LRU that frees ImageBitmap memory immediately on eviction. */
+/** Decoded size in bytes (RGBA). */
+const textureBytes = (tex: TextureSource) => {
+  const { width, height } = getSourceSize(tex);
+  return width * height * 4;
+};
+
+/**
+ * LRU bounded by decoded memory, not image count: three 4K images fit where
+ * a single 8K one might. Always keeps the newest image even if it alone is
+ * over budget. Frees ImageBitmap memory immediately on eviction.
+ */
 class TextureCache {
   private map = new Map<string, TextureSource>();
-  constructor(private readonly max: number) {}
+  private bytes = 0;
+  constructor(private readonly maxBytes: number) {}
   get(url: string) {
     return this.map.get(url);
   }
@@ -20,17 +31,21 @@ class TextureCache {
     return this.map.has(url);
   }
   set(url: string, tex: TextureSource) {
-    if (this.map.has(url)) {
+    const existing = this.map.get(url);
+    if (existing) {
       this.map.delete(url);
-    } else if (this.map.size >= this.max) {
-      const oldest = this.map.keys().next().value;
-      if (oldest !== undefined) {
-        const evicted = this.map.get(oldest);
-        this.map.delete(oldest);
-        if (evicted && !(evicted instanceof HTMLImageElement)) evicted.close();
-      }
+      this.bytes -= textureBytes(existing);
+    }
+    const size = textureBytes(tex);
+    while (this.map.size > 0 && this.bytes + size > this.maxBytes) {
+      const oldest = this.map.keys().next().value as string;
+      const evicted = this.map.get(oldest)!;
+      this.map.delete(oldest);
+      this.bytes -= textureBytes(evicted);
+      if (evicted !== tex && !(evicted instanceof HTMLImageElement)) evicted.close();
     }
     this.map.set(url, tex);
+    this.bytes += size;
   }
   touch(url: string) {
     const tex = this.map.get(url);
@@ -38,9 +53,11 @@ class TextureCache {
   }
 }
 
-// A decoded 5504x3072 image is ~68MB, so keep only a few full-size ones
-const fullCache = new TextureCache(3);
-const previewCache = new TextureCache(8);
+const MB = 1024 * 1024;
+// Decoded 4K ≈ 33 MB, 8K ≈ 134 MB. Low-memory devices keep about one big image.
+const deviceMemory = typeof navigator === 'undefined' ? undefined : (navigator as { deviceMemory?: number }).deviceMemory;
+const fullCache = new TextureCache(deviceMemory !== undefined && deviceMemory <= 4 ? 80 * MB : 280 * MB);
+const previewCache = new TextureCache(40 * MB);
 
 export function getTexture(url: string): TextureSource | undefined {
   return fullCache.get(url) ?? previewCache.get(url);

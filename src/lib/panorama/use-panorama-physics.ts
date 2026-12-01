@@ -78,9 +78,9 @@ export function usePanoramaPhysics() {
     cameraStore.set({ hlookat: h, vlookat: v, fov });
   }, [cameraStore]);
 
-  /** Cinematic camera move (eased, duration scaled by distance). Cancelled by any user input. */
+  /** Cinematic camera move (eased, duration scaled by distance unless given). Cancelled by any user input. */
   const flyTo = useCallback(
-    (hlookat: number, vlookat: number, fov?: number) => {
+    (hlookat: number, vlookat: number, fov?: number, durationMs?: number) => {
       const fromH = currentHlookatRef.current;
       const deltaH = wrapYaw(hlookat - fromH);
       const toFov = fov ?? currentFovRef.current;
@@ -93,9 +93,22 @@ export function usePanoramaPhysics() {
         fromFov: currentFovRef.current,
         toFov,
         start: -1,
-        duration: clamp(650 + distance * 5, 700, 1600),
+        duration: durationMs ?? clamp(650 + distance * 5, 700, 1600),
       };
       velocityRef.current = { x: 0, y: 0 };
+      requestRender();
+    },
+    [requestRender]
+  );
+
+  /** Instant camera move (no easing), e.g. to set up an opening shot. */
+  const jumpTo = useCallback(
+    (hlookat: number, vlookat: number, fov: number) => {
+      flightRef.current = null;
+      velocityRef.current = { x: 0, y: 0 };
+      currentHlookatRef.current = targetHlookatRef.current = wrapYaw(hlookat);
+      currentVlookatRef.current = targetVlookatRef.current = vlookat;
+      currentFovRef.current = targetFovRef.current = fov;
       requestRender();
     },
     [requestRender]
@@ -205,6 +218,7 @@ export function usePanoramaPhysics() {
     syncCamera,
     step,
     flyTo,
+    jumpTo,
     cancelFlight,
   };
 }

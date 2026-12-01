@@ -11,10 +11,26 @@ export interface Hotspot {
   pitch: number; // -90 to 90 degrees vertical
 }
 
-export interface FloorViews {
-  day: string;
-  sunset: string;
-  night: string;
+/** One size of a panorama image. */
+export interface PanoramaImage {
+  src: string;
+  width: number;
+  height: number;
+}
+
+/**
+ * The sizes generated for one view by `npm run panoramas`.
+ * Smaller tiers point at the next one up when the source is not wide enough to need them.
+ */
+export interface PanoramaTiers {
+  /** ~1280px, shown instantly while a bigger tier loads */
+  preview: PanoramaImage;
+  /** ~2048px, for low-memory or data-saver devices */
+  medium: PanoramaImage;
+  /** up to 4096px, for phones, tablets and ordinary screens */
+  large: PanoramaImage;
+  /** source size, up to 8192px, for capable desktops */
+  full: PanoramaImage;
 }
 
 export interface Floor {
@@ -23,9 +39,7 @@ export interface Floor {
   floorNumber: number;
   elevation: string; // e.g. "38m / 125ft"
   subtitle: string;
-  views: FloorViews;
-  /** Small (~1280px) versions of `views`, shown instantly while the full image loads. */
-  previews?: FloorViews;
+  images: Record<TimeOfDay, PanoramaTiers>;
   hotspots: Hotspot[];
 }
 

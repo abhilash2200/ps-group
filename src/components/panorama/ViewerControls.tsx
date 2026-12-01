@@ -70,14 +70,14 @@ const ControlButton: React.FC<{
       aria-label={label}
       aria-pressed={pressed}
       className={cn(
-        'p-2.5 rounded-xl active:scale-90 transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-[#9E7E52]',
+        'p-2 sm:p-2.5 rounded-xl active:scale-90 transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-[#9E7E52]',
         active ? 'bg-[#18191B] text-white shadow-sm' : 'text-stone-700 hover:text-black hover:bg-black/5'
       )}
     >
       {children}
     </button>
     {/* Tooltip (pointer devices only) */}
-    <span className="pointer-events-none absolute right-full mr-3 top-1/2 -translate-y-1/2 hidden [@media(hover:hover)]:flex items-center gap-2 whitespace-nowrap rounded-lg bg-[#18191B] px-2.5 py-1.5 text-[11px] text-white opacity-0 translate-x-1 transition-all duration-150 group-hover/tip:opacity-100 group-hover/tip:translate-x-0">
+    <span className="pointer-events-none absolute bottom-full mb-3 left-1/2 -translate-x-1/2 hidden [@media(hover:hover)]:flex items-center gap-2 whitespace-nowrap rounded-lg bg-[#18191B] px-2.5 py-1.5 text-[11px] text-white opacity-0 translate-y-1 transition-all duration-150 group-hover/tip:opacity-100 group-hover/tip:translate-y-0">
       {label}
       {shortcut && (
         <kbd className="rounded border border-white/20 px-1 font-mono text-[10px] text-white/70">{shortcut}</kbd>
@@ -91,10 +91,10 @@ const ZoomSlider: React.FC<{ fov: number; onSetFov: (fov: number) => void }> = (
   const t = fovToSlider(fov);
   const defaultT = fovToSlider(DEFAULT_FOV);
 
-  const setFromPointer = (clientY: number) => {
+  const setFromPointer = (clientX: number) => {
     const rect = trackRef.current?.getBoundingClientRect();
     if (!rect) return;
-    onSetFov(sliderToFov(Math.min(1, Math.max(0, (rect.bottom - clientY) / rect.height))));
+    onSetFov(sliderToFov(Math.min(1, Math.max(0, (clientX - rect.left) / rect.width))));
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -118,7 +118,7 @@ const ZoomSlider: React.FC<{ fov: number; onSetFov: (fov: number) => void }> = (
       role="slider"
       tabIndex={0}
       aria-label="Zoom"
-      aria-orientation="vertical"
+      aria-orientation="horizontal"
       aria-valuemin={1}
       aria-valuemax={Math.round((MAX_FOV / MIN_FOV) * 10) / 10}
       aria-valuenow={Math.round((MAX_FOV / fov) * 10) / 10}
@@ -126,26 +126,26 @@ const ZoomSlider: React.FC<{ fov: number; onSetFov: (fov: number) => void }> = (
       onKeyDown={onKeyDown}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
-        setFromPointer(e.clientY);
+        setFromPointer(e.clientX);
       }}
       onPointerMove={(e) => {
-        if (e.currentTarget.hasPointerCapture(e.pointerId)) setFromPointer(e.clientY);
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) setFromPointer(e.clientX);
       }}
-      className="group/slider relative mx-auto my-1 h-24 w-8 cursor-ns-resize touch-none rounded-full focus-visible:outline-2 focus-visible:outline-[#9E7E52] [@media(max-height:620px)]:hidden"
+      className="group/slider relative mx-1 hidden h-8 w-24 cursor-ew-resize touch-none rounded-full focus-visible:outline-2 focus-visible:outline-[#9E7E52] sm:block"
     >
-      <span className="absolute left-1/2 top-1 bottom-1 w-1 -translate-x-1/2 rounded-full bg-black/10" />
+      <span className="absolute top-1/2 left-1 right-1 h-1 -translate-y-1/2 rounded-full bg-black/10" />
       <span
-        className="absolute left-1/2 bottom-1 w-1 -translate-x-1/2 rounded-full bg-[#9E7E52]"
-        style={{ height: `calc((100% - 0.5rem) * ${t})` }}
+        className="absolute top-1/2 left-1 h-1 -translate-y-1/2 rounded-full bg-[#9E7E52]"
+        style={{ width: `calc((100% - 0.5rem) * ${t})` }}
       />
       {/* Default zoom tick */}
       <span
-        className="absolute left-1/2 h-px w-3 -translate-x-1/2 bg-stone-500/60"
-        style={{ bottom: `calc(0.25rem + (100% - 0.5rem) * ${defaultT})` }}
+        className="absolute top-1/2 h-3 w-px -translate-y-1/2 bg-stone-500/60"
+        style={{ left: `calc(0.25rem + (100% - 0.5rem) * ${defaultT})` }}
       />
       <span
-        className="absolute left-1/2 h-3.5 w-3.5 -translate-x-1/2 translate-y-1/2 rounded-full border-2 border-[#18191B] bg-white shadow transition-transform group-hover/slider:scale-110 group-active/slider:scale-125"
-        style={{ bottom: `calc(0.25rem + (100% - 0.5rem) * ${t})` }}
+        className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#18191B] bg-white shadow transition-transform group-hover/slider:scale-110 group-active/slider:scale-125"
+        style={{ left: `calc(0.25rem + (100% - 0.5rem) * ${t})` }}
       />
     </div>
   );
@@ -156,7 +156,7 @@ const Popover: React.FC<{ title: string; onClose: () => void; children: React.Re
   onClose,
   children,
 }) => (
-  <div className="pano-fade-in absolute right-full bottom-0 mr-3 w-72 max-w-[calc(100vw-6rem)] rounded-2xl border border-black/10 bg-white/95 p-2 text-stone-900 shadow-2xl backdrop-blur-xl">
+  <div className="pano-fade-in absolute bottom-full left-1/2 mb-3 w-72 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-2xl border border-black/10 bg-white/95 p-2 text-stone-900 shadow-2xl backdrop-blur-xl">
     <div className="flex items-center justify-between px-2 pb-1.5 pt-1">
       <span className="text-[11px] font-mono uppercase tracking-widest text-[#9E7E52]">{title}</span>
       <button
@@ -264,7 +264,7 @@ export const ViewerControls: React.FC<ViewerControlsProps> = ({
         </Popover>
       )}
 
-      <div className="glass-panel flex flex-col gap-1 rounded-2xl border border-black/10 p-1.5 shadow-xl select-none">
+      <div className="glass-panel flex flex-row items-center gap-0.5 sm:gap-1 rounded-2xl border border-black/10 p-1 sm:p-1.5 shadow-xl select-none">
         {hotspots.length > 0 && (
           <>
             <ControlButton
@@ -275,7 +275,7 @@ export const ViewerControls: React.FC<ViewerControlsProps> = ({
             >
               <MapPin className="h-4 w-4" />
             </ControlButton>
-            <div className="my-0.5 h-px w-full bg-black/10" />
+            <div className="mx-0.5 h-5 w-px shrink-0 bg-black/10" />
           </>
         )}
 
@@ -287,7 +287,7 @@ export const ViewerControls: React.FC<ViewerControlsProps> = ({
 
         <button
           onClick={onResetZoom}
-          className="rounded-lg px-1 py-1 text-center font-mono text-[10px] font-medium tabular-nums text-[#9E7E52] transition-colors hover:bg-black/5 hover:text-stone-900 cursor-pointer"
+          className="w-9 rounded-lg px-1 py-1 text-center font-mono text-[10px] font-medium tabular-nums text-[#9E7E52] transition-colors hover:bg-black/5 hover:text-stone-900 cursor-pointer"
           title="Reset zoom"
           aria-label={`Zoom ${zoomMultiplier.toFixed(1)}x. Reset zoom`}
         >
@@ -298,7 +298,7 @@ export const ViewerControls: React.FC<ViewerControlsProps> = ({
           <Minus className="h-4 w-4" />
         </ControlButton>
 
-        <div className="my-0.5 h-px w-full bg-black/10" />
+        <div className="mx-0.5 h-5 w-px shrink-0 bg-black/10" />
 
         <ControlButton
           label={isAutoRotate ? 'Pause rotation' : 'Auto-rotate'}

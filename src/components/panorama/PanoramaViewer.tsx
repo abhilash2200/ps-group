@@ -4,7 +4,6 @@ import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { Hotspot, TimeOfDay } from '@/types/project';
 import { HotspotOverlay } from '@/components/panorama/HotspotOverlay';
 import { ControlsPanel, ViewerControls } from '@/components/panorama/ViewerControls';
-import { Compass, CompassProps } from '@/components/panorama/Compass';
 import { ViewGuide } from '@/components/panorama/ViewGuide';
 import { HotspotPicker, PickedPoint, usePickMode } from '@/components/panorama/HotspotPicker';
 import {
@@ -21,17 +20,14 @@ import { cn } from '@/lib/utils';
 import {
   DEFAULT_FOV,
   DEFAULT_VERTICAL_COVERAGE,
-  Dimensions,
   KRPANO_CONTAINER_ID,
   KRPANO_VIEWER_ID,
   MAX_FOV,
   MIN_FOV,
 } from '@/lib/panorama/types';
 import {
-  ProjectionMode,
   ScreenPoint,
   clamp,
-  getViewFov,
   isInFrontOfCamera,
   screenToSphere,
   sphereToScreen,
@@ -43,6 +39,7 @@ import { PANORAMA_BG } from '@/lib/panorama/canvas-renderer';
 import { getTexture, hasFullTexture, usePanoramaTexture } from '@/lib/panorama/use-panorama-texture';
 import { usePanoramaPhysics } from '@/lib/panorama/use-panorama-physics';
 import { usePanoramaGestures } from '@/lib/panorama/use-panorama-gestures';
+import { introCamera } from '@/lib/panorama/intro-shot';
 
 interface PanoramaViewerProps {
   imageSrc: string;
@@ -58,8 +55,17 @@ interface PanoramaViewerProps {
   verticalCoverage?: number;
   /** Images likely to be shown next (e.g. the other times of day) – fetched in the background. */
   preloadSrcs?: string[];
-  /** Panorama yaw (degrees) that faces true north – drives the compass. */
-  northYaw?: number;
+  /**
+   * Opening shot (see intro-shot.ts), read on first render. 'hold': wait as a still
+   * little planet. 'play': it turns, then lands in the normal view.
+   */
+  intro?: 'hold' | 'play';
+  /** Called once the first image (preview or full) has been handed to the renderer. */
+  onFirstImage?: () => void;
+  /** Called when the opening shot has landed (or was skipped by the user). */
+  onIntroDone?: () => void;
+  /** Hide the zoom/rotate controls (e.g. during the opening shot). */
+  hideControls?: boolean;
   className?: string;
 }
 
@@ -67,6 +73,7 @@ type KrpanoStatus = 'checking' | 'ready' | 'unavailable';
 
 /** Crossfade timings (ms). Time-of-day is slower so it reads as the light changing. */
 const FADE_FIRST_LOAD_MS = 700;
+const FADE_FIRST_LOAD_INTRO_MS = 1200; // the opening planet fades in more gently
 const FADE_TIME_OF_DAY_MS = 1600;
 const FADE_FLOOR_MS = 1100;
 const FADE_SHARPEN_MS = 450; // preview -> full resolution of the same view
@@ -76,14 +83,6 @@ const FADE_SHARPEN_MS = 450; // preview -> full resolution of the same view
  * Retina/HiDPI displays renders at native resolution instead of being upscaled.
  */
 const MAX_RENDER_PIXELS = 3840 * 2160;
-
-/** Compass that subscribes to the camera store (re-renders on its own, not the viewer). */
-const LiveCompass: React.FC<
-  Omit<CompassProps, 'heading' | 'hfov'> & { store: CameraStore; width: number; height: number; mode: ProjectionMode }
-> = ({ store, width, height, mode, ...props }) => {
-  const camera = useCamera(store);
-  return <Compass {...props} heading={camera.hlookat} hfov={getViewFov(camera.fov, width, height, mode).hfov} />;
-};
 
 /** Controls that subscribe to the camera store for the live zoom value. */
 const LiveViewerControls: React.FC<
@@ -103,14 +102,15 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
   onSelectHotspot,
   verticalCoverage = DEFAULT_VERTICAL_COVERAGE,
   preloadSrcs,
-  northYaw = 0,
+  intro,
+  onFirstImage,
+  onIntroDone,
+  hideControls = false,
   className,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<PanoramaRenderer | null>(null);
-  const [dimensions, setDimensions] = useState<Dimensions>({ width: 0, height: 0 });
-  const [projection, setProjection] = useState<ProjectionMode>('rectilinear');
   const [rendererFailed, setRendererFailed] = useState(false);
   const [isAutoRotate, setIsAutoRotate] = useState(false);
   const [openPanel, setOpenPanel] = useState<ControlsPanel>(null);
@@ -136,6 +136,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
     isAutoRotateRef,
     targetFovRef,
     flyTo,
+    jumpTo,
   } = physics;
 
   const { loadedSrc, isLoading, hasError, retry, displayUrl, displayIsPreview } = usePanoramaTexture({
@@ -229,9 +230,6 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
         }
       }
       viewportRef.current = { width: rect.width, height: rect.height };
-      setDimensions((prev) =>
-        prev.width === rect.width && prev.height === rect.height ? prev : { width: rect.width, height: rect.height }
-      );
       requestRender();
     };
     update();
@@ -335,7 +333,31 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
     krpano?.set('autorotate.enabled', isAutoRotate);
   }, [krpano, isAutoRotate]);
 
+  // ---------- Opening shot state (driven by the render loop) ----------
+
+  /** start: rAF timestamp when 'play' began (null while holding). Null ref = no shot. */
+  const introShotRef = useRef<{ start: number | null; endYaw: number } | null>(
+    intro ? { start: null, endYaw: 0 } : null
+  );
+  const onIntroDoneRef = useRef(onIntroDone);
+  useEffect(() => {
+    onIntroDoneRef.current = onIntroDone;
+  }, [onIntroDone]);
+
+  /** Ends the shot on its final pose and hands the camera to the normal controls. */
+  const finishIntro = useCallback(() => {
+    const shot = introShotRef.current;
+    if (!shot) return;
+    introShotRef.current = null;
+    jumpTo(shot.endYaw, 0, DEFAULT_FOV);
+    pinsDirtyRef.current = true;
+    onIntroDoneRef.current?.();
+  }, [jumpTo]);
+
   // ---------- Built-in engine: renderer + on-demand render loop ----------
+
+  /** What the current renderer is showing. Cleared with the renderer, so a new one gets the image again. */
+  const shownRef = useRef<{ url: string; floor: string; preview: boolean } | null>(null);
 
   useEffect(() => {
     if (!isCanvasMode) return;
@@ -349,7 +371,6 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
     }
     rendererRef.current = renderer;
     projectionRef.current = renderer.projection;
-    queueMicrotask(() => setProjection(renderer.projection));
 
     let raf = 0;
     let lastTime = 0;
@@ -357,12 +378,28 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
       const dt = lastTime ? Math.min(time - lastTime, 100) : 1000 / 60;
       lastTime = time;
       const active = step(dt, time);
-      const cam = getCamera();
+      let cam = getCamera();
+      let introRunning = false;
+      const shot = introShotRef.current;
+      if (shot) {
+        const introCam = introCamera(shot.start === null ? null : time - shot.start, shot.endYaw, DEFAULT_FOV);
+        if (introCam.done) {
+          finishIntro();
+          cam = getCamera();
+        } else {
+          cam = introCam;
+          introRunning = shot.start !== null;
+        }
+      }
       renderer.render(cam, coverageRef.current, time);
       const { width, height } = viewportRef.current;
       const mode = projectionRef.current;
-      positionPins((yaw, pitch) => sphereToScreen(yaw, pitch, cam, width, height, mode));
-      if (active || renderer.isTransitioning()) {
+      if (introShotRef.current) {
+        positionPins(() => ({ x: 0, y: 0, visible: false })); // landmarks appear once landed
+      } else {
+        positionPins((yaw, pitch) => sphereToScreen(yaw, pitch, cam, width, height, mode));
+      }
+      if (active || introRunning || renderer.isTransitioning()) {
         raf = requestAnimationFrame(frame);
       } else {
         // Idle: stop the loop entirely and publish the exact final camera
@@ -382,6 +419,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
       wakeRef.current = null;
       renderer.dispose();
       rendererRef.current = null;
+      shownRef.current = null;
     };
   }, [
     isCanvasMode,
@@ -394,13 +432,17 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
     getCamera,
     requestRender,
     positionPins,
+    finishIntro,
   ]);
 
   // Swap in the newly loaded texture with a crossfade. The previous view stays on
   // screen while the next one loads, then the light "shifts" into the new one.
   // On first load a tiny preview appears instantly and sharpens into the full image.
-  const shownRef = useRef<{ url: string; floor: string; preview: boolean } | null>(null);
   const floorPulseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onFirstImageRef = useRef(onFirstImage);
+  useEffect(() => {
+    onFirstImageRef.current = onFirstImage;
+  }, [onFirstImage]);
   useEffect(() => {
     if (!isCanvasMode || !displayUrl) return;
     const tex = getTexture(displayUrl);
@@ -412,7 +454,9 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
     const floorChanged = shown !== null && shown.floor !== floorLabel;
     const sharpening = shown?.preview === true && !displayIsPreview && !floorChanged;
     const fadeMs = !shown
-      ? FADE_FIRST_LOAD_MS
+      ? introShotRef.current
+        ? FADE_FIRST_LOAD_INTRO_MS
+        : FADE_FIRST_LOAD_MS
       : sharpening
         ? FADE_SHARPEN_MS
         : floorChanged
@@ -420,6 +464,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
           : FADE_TIME_OF_DAY_MS;
     renderer.setImage(tex, fadeMs);
     shownRef.current = { url: displayUrl, floor: floorLabel, preview: displayIsPreview };
+    if (!shown) onFirstImageRef.current?.();
 
     const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (floorChanged && !reduceMotion) {
@@ -477,6 +522,32 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
       }
     : gestures.handleResetView;
 
+  // ---------- Opening shot: start it, or let the user skip it ----------
+
+  useEffect(() => {
+    const shot = introShotRef.current;
+    if (intro !== 'play' || !shot || shot.start !== null) return;
+    // The planet needs the WebGL engine; anything else goes straight to the normal view
+    if (!isCanvasMode || rendererRef.current?.kind !== 'webgl') {
+      finishIntro();
+      return;
+    }
+    shot.start = performance.now();
+    requestRender();
+
+    // Any interaction skips straight to the end
+    const container = containerRef.current;
+    const skip = () => finishIntro();
+    container?.addEventListener('pointerdown', skip);
+    container?.addEventListener('wheel', skip, { passive: true });
+    window.addEventListener('keydown', skip);
+    return () => {
+      container?.removeEventListener('pointerdown', skip);
+      container?.removeEventListener('wheel', skip);
+      window.removeEventListener('keydown', skip);
+    };
+  }, [intro, isCanvasMode, finishIntro, requestRender]);
+
   /** Smooth cinematic turn to a direction (both engines). */
   const lookTo = (yaw: number, pitch: number, fov?: number) => {
     setIsAutoRotate(false);
@@ -492,8 +563,6 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
     if (hotspot) lookTo(hotspot.yaw, hotspot.pitch, Math.min(cameraStore.get().fov, 60));
     onSelectHotspot(hotspot);
   };
-
-  const handleFaceNorth = () => lookTo(northYaw, cameraStore.get().vlookat);
 
   // Fullscreen: fade the controls out after a few idle seconds, back on any activity
   useEffect(() => {
@@ -511,7 +580,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
       events.forEach((ev) => window.removeEventListener(ev, wake));
     };
   }, [gestures.isFullscreen]);
-  const controlsHidden = gestures.isFullscreen && uiIdle && !openPanel;
+  const controlsHidden = hideControls || (gestures.isFullscreen && uiIdle && !openPanel);
 
   /** Picker: a click (not a drag, not a double-click) records the yaw/pitch under the cursor. */
   const handlePickClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -562,14 +631,19 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
       )}
 
       {/* First load: full overlay. Later switches: keep the current view, show a small pill. */}
-      {isLoading && !loadedSrc && !displayUrl && (
-        <div className="absolute inset-0 bg-white/70 backdrop-blur-sm z-30 flex flex-col items-center justify-center gap-3 text-stone-900 pointer-events-none">
-          <Loader2 className="w-8 h-8 animate-spin text-[#9E7E52]" />
-          <span className="text-xs uppercase tracking-widest font-mono text-stone-700">
-            Loading {floorLabel} • {timeOfDay.toUpperCase()} view...
-          </span>
-        </div>
-      )}
+      {/* First load only; fades out as the first image fades in */}
+      <div
+        aria-hidden={!(isLoading && !loadedSrc && !displayUrl)}
+        className={cn(
+          'absolute inset-0 bg-white/70 backdrop-blur-sm z-30 flex flex-col items-center justify-center gap-3 text-stone-900 pointer-events-none transition-opacity duration-700',
+          isLoading && !loadedSrc && !displayUrl ? 'opacity-100' : 'opacity-0'
+        )}
+      >
+        <Loader2 className="w-8 h-8 animate-spin text-[#9E7E52]" />
+        <span className="text-xs uppercase tracking-widest font-mono text-stone-700">
+          Loading {floorLabel} • {timeOfDay.toUpperCase()} view...
+        </span>
+      </div>
       {isLoading && (loadedSrc || displayUrl) && !displayIsPreview && (
         <div className="absolute bottom-8 left-1/2 -translate-x-1/2 z-30 pointer-events-none pano-fade-in">
           <div className="glass-panel rounded-full px-4 py-2 flex items-center gap-2 text-[11px] uppercase tracking-widest font-mono text-stone-700">
@@ -616,29 +690,18 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
           onClear={() => setPicks([])}
           registerPin={registerPin}
         />
-      ) : (
+      ) : hideControls ? null : (
         <ViewGuide />
       )}
 
+      {/* Control bar: bottom-center */}
       <div
         className={cn(
-          'absolute bottom-6 sm:bottom-8 right-4 sm:right-8 z-30 flex flex-col items-end gap-3 transition-opacity duration-500',
+          'absolute bottom-4 sm:bottom-8 left-1/2 -translate-x-1/2 z-30 transition-opacity duration-500',
           controlsHidden ? 'opacity-0 pointer-events-none' : 'opacity-100 pointer-events-auto'
         )}
         data-pano-ui
       >
-        <div className="[@media(max-height:560px)]:hidden">
-          <LiveCompass
-            store={cameraStore}
-            width={dimensions.width}
-            height={dimensions.height}
-            mode={krpano ? 'rectilinear' : projection}
-            northYaw={northYaw}
-            hotspots={hotspots}
-            activeHotspotId={activeHotspot?.id}
-            onFaceNorth={handleFaceNorth}
-          />
-        </div>
         <LiveViewerControls
           store={cameraStore}
           onSetFov={onSetFov}
