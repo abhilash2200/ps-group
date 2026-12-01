@@ -19,6 +19,8 @@ export interface CameraState {
   hlookat: number; // -180 to 180 degrees
   vlookat: number; // limited dynamically so the view never leaves the image
   fov: number;     // MIN_FOV to MAX_FOV, across the larger screen dimension
+  /** 0 = normal (rectilinear) view, 1 = stereographic "little planet"; values between blend. WebGL only. */
+  fisheye?: number;
 }
 
 export interface Dimensions {

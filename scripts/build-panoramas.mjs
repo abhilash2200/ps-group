@@ -10,6 +10,9 @@
  *        public/panoramas/<floor-id>/<time>.webp           source size (max 8192px)  capable desktops
  *     -> src/config/panorama-manifest.json                 paths + sizes, read by the app
  *
+ *   raw-panoramas/intro.<png|jpg|...>   opening "little planet" image
+ *     -> public/panoramas/intro.webp (2560px), intro-preview.webp (480px, shown while it loads)
+ *
  * Usage: npm run panoramas            (skips outputs newer than their source)
  *        npm run panoramas -- --force (rebuild everything)
  */
@@ -92,6 +95,24 @@ for (const floor of floors) {
     (manifest[floor] ??= {})[time] = entry;
     console.log(`✓ ${floor}/${time}  (source ${srcName}, ${srcWidth}x${srcHeight})`);
   }
+}
+
+// Opening animation image
+const introName = (await readdir(SRC_DIR)).find(
+  (f) => path.parse(f).name.toLowerCase() === 'intro' && EXTENSIONS.includes(path.extname(f).toLowerCase())
+);
+if (introName) {
+  const srcFile = path.join(SRC_DIR, introName);
+  const { width: srcWidth } = await sharp(srcFile, { limitInputPixels: false }).metadata();
+  for (const tier of [
+    { suffix: '-preview', width: 480, quality: 60 },
+    { suffix: '', width: 2560, quality: 80 },
+  ]) {
+    const fileName = `intro${tier.suffix}.webp`;
+    const result = await buildTier(srcFile, srcWidth, path.join(OUT_DIR, fileName), tier);
+    console.log(`  ${fileName.padEnd(29)} ${result.width}x${result.height}  ${result.skipped ? 'up to date' : `${(result.size / 1024 / 1024).toFixed(2)} MB`}`);
+  }
+  console.log(`✓ intro  (source ${introName})`);
 }
 
 await writeFile(MANIFEST, JSON.stringify(manifest, null, 2) + '\n');
