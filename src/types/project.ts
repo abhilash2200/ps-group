@@ -40,7 +40,8 @@ export interface Floor {
   elevation: string; // e.g. "38m / 125ft"
   subtitle: string;
   images: Record<TimeOfDay, PanoramaTiers>;
-  hotspots: Hotspot[];
+  /** Landmark pins for each view (day / sunset / night), placed with ?pick on that view's image. */
+  hotspots: Record<TimeOfDay, Hotspot[]>;
 }
 
 export interface ProjectSpecs {

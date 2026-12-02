@@ -60,7 +60,7 @@ export default function HomePage() {
         floorLabel={currentFloor.label}
         elevation={currentFloor.elevation}
         timeOfDay={selectedTime}
-        hotspots={currentFloor.hotspots}
+        hotspots={currentFloor.hotspots[selectedTime]}
         preloadSrcs={preloadSrcs}
         activeHotspot={activeHotspot}
         onSelectHotspot={setActiveHotspot}

@@ -12,8 +12,10 @@ function floorImages(floorId: string): Record<TimeOfDay, PanoramaTiers> {
 
 /**
  * Landmarks seen from the tower. Every floor looks from the same spot, so the text is
- * shared; only the position (yaw/pitch, read off each floor's image with ?pick) differs,
- * because lower floors see things higher up and nearby buildings shift with height.
+ * shared; only the position (yaw/pitch, read off each image with ?pick) differs.
+ * Positions are set per floor AND per view (day / sunset / night), because lower floors
+ * see things higher up and each time of day can be shot from a slightly different angle.
+ * To add or remove a landmark from one view only, edit just that view's list.
  */
 const LANDMARKS = {
   scienceCity: {
@@ -72,11 +74,23 @@ export const projectConfig: ProjectConfig = {
       elevation: "38m / 125 ft",
       subtitle: "Low-Rise Streetscape & Greenery",
       images: floorImages("floor-10"),
-      hotspots: [
-        at(LANDMARKS.scienceCity, -49.2, 0.7),
-        at(LANDMARKS.hotelItc, -122.3, 9.1),
-        at(LANDMARKS.scienceCityLake, 12.2, -6.8),
-      ],
+      hotspots: {
+        day: [
+          at(LANDMARKS.scienceCity, -49.2, 0.7),
+          at(LANDMARKS.hotelItc, -122.3, 9.1),
+          at(LANDMARKS.scienceCityLake, 12.2, -6.8),
+        ],
+        sunset: [
+          at(LANDMARKS.scienceCity, -49.2, 0.7),
+          at(LANDMARKS.hotelItc, -122.3, 9.1),
+          at(LANDMARKS.scienceCityLake, 12.2, -6.8),
+        ],
+        night: [
+          at(LANDMARKS.scienceCity, -44.2, 5.7),
+          at(LANDMARKS.hotelItc, -123.3, 13.1),
+          at(LANDMARKS.scienceCityLake, 1.4, -3.8),
+        ],
+      },
     },
     {
       id: "floor-20",
@@ -85,11 +99,23 @@ export const projectConfig: ProjectConfig = {
       elevation: "75m / 246 ft",
       subtitle: "Mid-Rise Skyline & Urban Canopy",
       images: floorImages("floor-20"),
-      hotspots: [
-        at(LANDMARKS.scienceCity, -47.3, -2.6),
-        at(LANDMARKS.hotelItc, -123.4, 8),
-        at(LANDMARKS.scienceCityLake, 15, -10),
-      ],
+      hotspots: {
+        day: [
+          at(LANDMARKS.scienceCity, -42.1, -1.6),
+          at(LANDMARKS.hotelItc, -123.4, 9.7),
+          at(LANDMARKS.scienceCityLake, 15, -10),
+        ],
+        sunset: [
+          at(LANDMARKS.scienceCity, -50.1, -1.6),
+          at(LANDMARKS.hotelItc, -127.4, 7.7),
+          at(LANDMARKS.scienceCityLake, -1.5, -10),
+        ],
+        night: [
+          at(LANDMARKS.scienceCity, -40.1, -1.6),
+          at(LANDMARKS.hotelItc, -123.4, 9.7),
+          at(LANDMARKS.scienceCityLake, 15, -10),
+        ],
+      },
     },
     {
       id: "floor-40",
@@ -98,11 +124,23 @@ export const projectConfig: ProjectConfig = {
       elevation: "150m / 492 ft",
       subtitle: "Penthouse Horizon Deck (Infinity 360°)",
       images: floorImages("floor-40"),
-      hotspots: [
-        at(LANDMARKS.scienceCity, -48.2, -4),
-        at(LANDMARKS.hotelItc, -121.1, 5.5),
-        at(LANDMARKS.scienceCityLake, 15, -12.1),
-      ],
+      hotspots: {
+        day: [
+          at(LANDMARKS.scienceCity, -43.2, -3),
+          at(LANDMARKS.hotelItc, -121.1, 6.5),
+          at(LANDMARKS.scienceCityLake, 15, -12.1),
+        ],
+        sunset: [
+          at(LANDMARKS.scienceCity, -41.2, -1.5),
+          at(LANDMARKS.hotelItc, -121.1, 8.5),
+          at(LANDMARKS.scienceCityLake, 5.9, -10.1),
+        ],
+        night: [
+          at(LANDMARKS.scienceCity, -45.2, -4),
+          at(LANDMARKS.hotelItc, -123.1, 6.2),
+          at(LANDMARKS.scienceCityLake, 15, -12.1),
+        ],
+      },
     },
   ],
 };
