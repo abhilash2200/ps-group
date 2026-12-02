@@ -33,7 +33,6 @@ import {
   sphereToScreen,
   wrapYaw,
 } from '@/lib/panorama/projection';
-import { CameraStore, useCamera } from '@/lib/panorama/camera-store';
 import { createPanoramaRenderer, PanoramaRenderer } from '@/lib/panorama/renderer';
 import { PANORAMA_BG } from '@/lib/panorama/canvas-renderer';
 import { getTexture, hasFullTexture, usePanoramaTexture } from '@/lib/panorama/use-panorama-texture';
@@ -88,14 +87,6 @@ const FADE_SHARPEN_MS = 450; // preview -> full resolution of the same view
  */
 const MAX_RENDER_PIXELS = 3840 * 2160;
 
-/** Controls that subscribe to the camera store for the live zoom value. */
-const LiveViewerControls: React.FC<
-  Omit<React.ComponentProps<typeof ViewerControls>, 'fov'> & { store: CameraStore }
-> = ({ store, ...props }) => {
-  const { fov } = useCamera(store);
-  return <ViewerControls {...props} fov={fov} />;
-};
-
 export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
   imageSrc,
   previewSrc,
@@ -119,6 +110,8 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
   const [isAutoRotate, setIsAutoRotate] = useState(false);
   const [openPanel, setOpenPanel] = useState<ControlsPanel>(null);
   const [uiIdle, setUiIdle] = useState(false);
+  const [hotspotsVisible, setHotspotsVisible] = useState(true);
+  const [controlsCollapsed, setControlsCollapsed] = useState(false);
 
   // krpano state
   const [krpanoStatus, setKrpanoStatus] = useState<KrpanoStatus>(KRPANO_ENABLED ? 'checking' : 'unavailable');
@@ -204,6 +197,14 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
 
   const handleDeselectHotspot = useCallback(() => onSelectHotspot(null), [onSelectHotspot]);
 
+  /** Hiding the pins also closes the open landmark card. */
+  const handleToggleHotspots = useCallback(() => {
+    setHotspotsVisible((visible) => {
+      if (visible) onSelectHotspot(null);
+      return !visible;
+    });
+  }, [onSelectHotspot]);
+
   const gestures = usePanoramaGestures({
     containerRef,
     physics,
@@ -211,6 +212,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
     onResetView: handleDeselectHotspot,
     setIsAutoRotate,
     onToggleHelp: () => setOpenPanel((p) => (p === 'help' ? null : 'help')),
+    onToggleHotspots: handleToggleHotspots,
   });
 
   // Keep physics inputs in sync with props/state
@@ -528,10 +530,15 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
   const onZoomOut = krpano
     ? () => krpano.call(`zoomto(${clamp(krFov() + 12, MIN_FOV, MAX_FOV)}, smooth())`)
     : gestures.handleZoomOut;
-  const onSetFov = krpano
-    ? (fov: number) => krpano.set('view.fov', clamp(fov, MIN_FOV, MAX_FOV))
-    : gestures.handleSetFov;
-  const onResetZoom = krpano ? () => krpano.call(`zoomto(${DEFAULT_FOV}, smooth())`) : gestures.handleResetZoom;
+  // krpano: negative vlookat looks up
+  const onPan = krpano
+    ? (dYaw: number, dPitch: number) => {
+        setIsAutoRotate(false);
+        const h = Number(krpano.get('view.hlookat')) || 0;
+        const v = Number(krpano.get('view.vlookat')) || 0;
+        krpano.call(`lookto(${h + dYaw}, ${clamp(v - dPitch, -90, 90)}, ${krFov()}, smooth())`);
+      }
+    : gestures.handlePan;
   const onResetView = krpano
     ? () => {
         krpano.call(`lookto(0, 0, ${DEFAULT_FOV}, smooth())`);
@@ -692,12 +699,14 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
         </div>
       )}
 
-      <HotspotOverlay
-        hotspots={hotspots}
-        activeHotspot={activeHotspot}
-        onSelectHotspot={handleSelectHotspot}
-        registerPin={registerPin}
-      />
+      <div className={cn('transition-opacity duration-300', !hotspotsVisible && 'invisible opacity-0')}>
+        <HotspotOverlay
+          hotspots={hotspots}
+          activeHotspot={activeHotspot}
+          onSelectHotspot={handleSelectHotspot}
+          registerPin={registerPin}
+        />
+      </div>
 
       {pickMode ? (
         <HotspotPicker
@@ -719,17 +728,17 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
         )}
         data-pano-ui
       >
-        <LiveViewerControls
-          store={cameraStore}
-          onSetFov={onSetFov}
+        <ViewerControls
           onZoomIn={onZoomIn}
           onZoomOut={onZoomOut}
-          onResetZoom={onResetZoom}
+          onPan={onPan}
           onResetView={onResetView}
           isFullscreen={gestures.isFullscreen}
           onToggleFullscreen={gestures.handleToggleFullscreen}
           isAutoRotate={isAutoRotate}
           onToggleAutoRotate={() => setIsAutoRotate((prev) => !prev)}
+          hotspotsVisible={hotspotsVisible}
+          onToggleHotspots={handleToggleHotspots}
           gyroscopeAvailable={isCanvasMode && gestures.gyroscopeAvailable}
           gyroscopeActive={gestures.gyroscopeActive}
           onToggleGyroscope={gestures.toggleGyroscope}
@@ -738,6 +747,8 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
           onSelectLandmark={handleSelectHotspot}
           openPanel={openPanel}
           onOpenPanelChange={setOpenPanel}
+          collapsed={controlsCollapsed}
+          onCollapsedChange={setControlsCollapsed}
         />
       </div>
     </div>

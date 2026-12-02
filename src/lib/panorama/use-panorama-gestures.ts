@@ -12,6 +12,8 @@ interface GestureOptions {
   setIsAutoRotate: React.Dispatch<React.SetStateAction<boolean>>;
   /** '?' key */
   onToggleHelp?: () => void;
+  /** 'H' key */
+  onToggleHotspots?: () => void;
 }
 
 interface PointerInfo {
@@ -33,7 +35,7 @@ type FullscreenElement = HTMLElement & {
 
 const DEG = Math.PI / 180;
 const VIEW_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '=', '-', '_', '0', 'r', 'R'];
-const EXTRA_KEYS = ['f', 'F', ' ', '?'];
+const EXTRA_KEYS = ['f', 'F', ' ', '?', 'h', 'H'];
 
 /** Elements marked data-pano-ui (hotspot pins, cards, controls) never start a drag. */
 const isUiTarget = (target: EventTarget | null) =>
@@ -74,6 +76,7 @@ export function usePanoramaGestures({
   onResetView,
   setIsAutoRotate,
   onToggleHelp,
+  onToggleHotspots,
 }: GestureOptions) {
   const {
     targetHlookatRef,
@@ -104,9 +107,11 @@ export function usePanoramaGestures({
 
   const onResetViewRef = useRef(onResetView);
   const onToggleHelpRef = useRef(onToggleHelp);
+  const onToggleHotspotsRef = useRef(onToggleHotspots);
   useEffect(() => {
     onResetViewRef.current = onResetView;
     onToggleHelpRef.current = onToggleHelp;
+    onToggleHotspotsRef.current = onToggleHotspots;
   });
 
   // ---------- Pointer: drag (1 pointer) + pinch (2 pointers) ----------
@@ -293,6 +298,23 @@ export function usePanoramaGestures({
     requestRender();
   }, [targetHlookatRef, targetVlookatRef, targetFovRef, velocityRef, requestRender, cancelFlight]);
 
+  /** Arrow buttons: nudge the view by degrees (positive = right / up). */
+  const handlePan = useCallback(
+    (dYaw: number, dPitch: number) => {
+      cancelFlight();
+      setIsAutoRotate(false);
+      velocityRef.current = { x: 0, y: 0 };
+      targetHlookatRef.current += dYaw;
+      if (gyroActiveRef.current) {
+        gyroOffsetRef.current = (gyroOffsetRef.current ?? 0) + dYaw; // pitch follows the device
+      } else {
+        targetVlookatRef.current += dPitch;
+      }
+      requestRender();
+    },
+    [targetHlookatRef, targetVlookatRef, velocityRef, requestRender, cancelFlight, setIsAutoRotate]
+  );
+
   const handleResetZoom = useCallback(() => {
     cancelFlight();
     targetFovRef.current = DEFAULT_FOV;
@@ -359,6 +381,7 @@ export function usePanoramaGestures({
         e.preventDefault();
         if (e.key === 'f' || e.key === 'F') handleToggleFullscreen();
         else if (e.key === ' ') setIsAutoRotate((prev) => !prev);
+        else if (e.key === 'h' || e.key === 'H') onToggleHotspotsRef.current?.();
         else onToggleHelpRef.current?.();
         return;
       }
@@ -491,6 +514,7 @@ export function usePanoramaGestures({
     handleResetView,
     handleResetZoom,
     handleSetFov,
+    handlePan,
     handleToggleFullscreen,
     gyroscopeAvailable,
     gyroscopeActive: gyroscopeActive && enabled,
