@@ -136,9 +136,9 @@ export const projectConfig: ProjectConfig = {
           at(LANDMARKS.scienceCityLake, 5.9, -10.1),
         ],
         night: [
-          at(LANDMARKS.scienceCity, -45.2, -4),
+          at(LANDMARKS.scienceCity, -45.2, -3),
           at(LANDMARKS.hotelItc, -123.1, 6.2),
-          at(LANDMARKS.scienceCityLake, 15, -12.1),
+          at(LANDMARKS.scienceCityLake, 2.4, -13.8),
         ],
       },
     },
