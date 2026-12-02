@@ -8,9 +8,9 @@ import "./globals.css";
 import { DisableContextMenu } from "@/components/DisableContextMenu";
 
 export const metadata: Metadata = {
-  title: "The Aurelia Residences | Interactive 360° City View Virtual Tour",
+  title: "PS Group | Interactive 360° View",
   description:
-    "Explore breathtaking 360° panoramic city, harbor, and mountain vistas across multiple residential floors at day, sunset, and night.",
+    "Explore the 360° view from every floor of a PS Group development, by day, at sunset and at night, with nearby landmarks marked.",
 };
 
 export default function RootLayout({
