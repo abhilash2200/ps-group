@@ -67,3 +67,23 @@ body {
     animation: none;
   }
 }
+
+/* Home page: slow pan across the poster while there is no video */
+@keyframes hero-pan {
+  from {
+    transform: scale(1.15) translateX(-4%);
+  }
+  to {
+    transform: scale(1.15) translateX(4%);
+  }
+}
+
+.hero-pan {
+  animation: hero-pan 40s ease-in-out infinite alternate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-pan {
+    animation: none;
+  }
+}

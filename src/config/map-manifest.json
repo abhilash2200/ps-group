@@ -1,0 +1,24 @@
+{
+  "area": {
+    "preview": {
+      "src": "/maps/area/preview.webp",
+      "width": 1280,
+      "height": 853
+    },
+    "medium": {
+      "src": "/maps/area/medium.webp",
+      "width": 2048,
+      "height": 1365
+    },
+    "large": {
+      "src": "/maps/area/4k.webp",
+      "width": 4096,
+      "height": 2731
+    },
+    "full": {
+      "src": "/maps/area/full.webp",
+      "width": 6000,
+      "height": 4000
+    }
+  }
+}

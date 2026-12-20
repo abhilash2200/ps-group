@@ -8,9 +8,9 @@ import "./globals.css";
 import { DisableContextMenu } from "@/components/DisableContextMenu";
 
 export const metadata: Metadata = {
-  title: "PS Group | Interactive 360° View",
+  title: { default: "PS Group", template: "%s | PS Group" },
   description:
-    "Explore the 360° view from every floor of a PS Group development, by day, at sunset and at night, with nearby landmarks marked.",
+    "Explore a PS Group development: the 360° view from every floor and the amenities around it on an interactive map.",
 };
 
 export default function RootLayout({

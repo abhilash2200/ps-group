@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "panoramas": "node scripts/build-panoramas.mjs"
+    "panoramas": "node scripts/build-panoramas.mjs",
+    "maps": "node scripts/build-maps.mjs"
   },
   "dependencies": {
     "@fontsource/poppins": "^5.3.0",

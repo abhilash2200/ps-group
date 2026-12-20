@@ -65,6 +65,8 @@ interface PanoramaViewerProps {
   onIntroDone?: () => void;
   /** Hide the zoom/rotate controls (e.g. during the opening shot). */
   hideControls?: boolean;
+  /** Turn the camera to this landmark whenever it changes (e.g. one named in the page URL). */
+  lookAtHotspot?: Hotspot | null;
   className?: string;
 }
 
@@ -95,6 +97,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
   hotspots,
   activeHotspot,
   onSelectHotspot,
+  lookAtHotspot,
   verticalCoverage = DEFAULT_VERTICAL_COVERAGE,
   preloadSrcs,
   intro,
@@ -587,6 +590,15 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
     if (hotspot) lookTo(hotspot.yaw, hotspot.pitch, Math.min(cameraStore.get().fov, 60));
     onSelectHotspot(hotspot);
   };
+
+  // A landmark chosen from outside the viewer: turn to it the same way
+  const lookToRef = useRef(lookTo);
+  useEffect(() => {
+    lookToRef.current = lookTo;
+  });
+  useEffect(() => {
+    if (lookAtHotspot) lookToRef.current(lookAtHotspot.yaw, lookAtHotspot.pitch, Math.min(cameraStore.get().fov, 60));
+  }, [lookAtHotspot, cameraStore]);
 
   // Fullscreen: fade the controls out after a few idle seconds, back on any activity
   useEffect(() => {
