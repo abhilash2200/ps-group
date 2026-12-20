@@ -69,13 +69,13 @@ const SHORTCUTS: [string, string][] = [
 
 const buttonClass = (active?: boolean) =>
   cn(
-    'p-2 sm:p-2.5 rounded-xl active:scale-90 transition-all cursor-pointer touch-manipulation focus-visible:outline-2 focus-visible:outline-[#9E7E52]',
-    active ? 'bg-[#18191B] text-white shadow-sm' : 'text-stone-700 hover:text-black hover:bg-black/5'
+    'p-2 sm:p-2.5 rounded-xl active:scale-90 transition-all cursor-pointer touch-manipulation focus-visible:outline-2 focus-visible:outline-brand-red',
+    active ? 'bg-gradient-to-br from-brand-navy to-brand-navy-deep text-white shadow-[0_6px_16px_-6px_rgba(0,41,122,0.7)]' : 'text-brand-navy-deep hover:text-brand-navy hover:bg-white/60'
   );
 
 const Tooltip: React.FC<{ label: string; shortcut?: string }> = ({ label, shortcut }) => (
   // Pointer devices only
-  <span className="pointer-events-none absolute bottom-full mb-3 left-1/2 -translate-x-1/2 z-10 hidden [@media(hover:hover)]:flex items-center gap-2 whitespace-nowrap rounded-lg bg-[#18191B] px-2.5 py-1.5 text-[11px] text-white opacity-0 translate-y-1 transition-all duration-150 group-hover/tip:opacity-100 group-hover/tip:translate-y-0">
+  <span className="pointer-events-none absolute bottom-full mb-3 left-1/2 -translate-x-1/2 z-10 hidden [@media(hover:hover)]:flex items-center gap-2 whitespace-nowrap rounded-lg bg-brand-navy-deep px-2.5 py-1.5 text-[11px] text-white opacity-0 translate-y-1 transition-all duration-150 group-hover/tip:opacity-100 group-hover/tip:translate-y-0">
     {label}
     {shortcut && <kbd className="rounded border border-white/20 px-1 font-mono text-[10px] text-white/70">{shortcut}</kbd>}
   </span>
@@ -147,19 +147,19 @@ const HoldButton: React.FC<{
   );
 };
 
-const Divider = () => <div className="mx-0.5 h-5 w-px shrink-0 bg-black/10" />;
+const Divider = () => <div className="mx-0.5 h-5 w-px shrink-0 bg-brand-navy/15" />;
 
 const Popover: React.FC<{ title: string; onClose: () => void; children: React.ReactNode }> = ({
   title,
   onClose,
   children,
 }) => (
-  <div className="pano-fade-in absolute bottom-full left-1/2 mb-3 w-72 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-2xl border border-black/10 bg-white/95 p-2 text-stone-900 shadow-2xl backdrop-blur-xl">
+  <div className="pano-fade-in absolute bottom-full left-1/2 mb-3 w-72 max-w-[calc(100vw-2rem)] -translate-x-1/2 glass-brand rounded-2xl p-2 text-brand-navy-deep">
     <div className="flex items-center justify-between px-2 pb-1.5 pt-1">
-      <span className="text-[11px] font-mono uppercase tracking-widest text-[#9E7E52]">{title}</span>
+      <span className="text-[11px] font-medium uppercase tracking-[0.2em] text-brand-red">{title}</span>
       <button
         onClick={onClose}
-        className="rounded-full p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-900 cursor-pointer"
+        className="rounded-full p-1 text-brand-navy/50 hover:bg-white/60 hover:text-brand-red cursor-pointer"
         aria-label="Close"
       >
         <X className="h-3.5 w-3.5" />
@@ -222,7 +222,7 @@ export const ViewerControls: React.FC<ViewerControlsProps> = ({
         <button
           onClick={() => onCollapsedChange(false)}
           aria-label="Show controls"
-          className="glass-panel flex items-center gap-2 rounded-2xl border border-black/10 px-3.5 py-2.5 text-stone-700 shadow-xl hover:text-black active:scale-95 transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-[#9E7E52]"
+          className="glass-brand flex items-center gap-2 rounded-2xl px-3.5 py-2.5 text-brand-navy-deep hover:text-brand-navy active:scale-95 transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-brand-red"
         >
           <SlidersHorizontal className="h-4 w-4" />
           <span className="text-[11px] font-mono uppercase tracking-widest">Controls</span>
@@ -247,13 +247,13 @@ export const ViewerControls: React.FC<ViewerControlsProps> = ({
                     }}
                     className={cn(
                       'flex w-full items-start gap-3 rounded-xl px-2.5 py-2 text-left transition-colors cursor-pointer',
-                      active ? 'bg-[#18191B] text-white' : 'hover:bg-black/5'
+                      active ? 'bg-gradient-to-br from-brand-navy to-brand-navy-deep text-white shadow-[0_6px_16px_-6px_rgba(0,41,122,0.7)]' : 'hover:bg-white/60'
                     )}
                   >
-                    <MapPin className={cn('mt-0.5 h-4 w-4 shrink-0', active ? 'text-white' : 'text-[#9E7E52]')} />
+                    <MapPin className={cn('mt-0.5 h-4 w-4 shrink-0', active ? 'text-white' : 'text-brand-navy')} />
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-medium">{h.name}</span>
-                      <span className={cn('block text-[11px]', active ? 'text-white/70' : 'text-stone-500')}>
+                      <span className={cn('block text-[11px]', active ? 'text-white/70' : 'text-brand-navy-deep/60')}>
                         {h.category} · {h.distance}
                       </span>
                     </span>
@@ -271,18 +271,18 @@ export const ViewerControls: React.FC<ViewerControlsProps> = ({
             {SHORTCUTS.map(([keys, action]) => (
               <React.Fragment key={action}>
                 <dt>
-                  <kbd className="whitespace-nowrap rounded-md border border-black/10 bg-stone-50 px-1.5 py-0.5 font-mono text-[11px] text-stone-700">
+                  <kbd className="whitespace-nowrap rounded-md border border-brand-navy/10 bg-white/60 px-1.5 py-0.5 font-mono text-[11px] text-brand-navy-deep">
                     {keys}
                   </kbd>
                 </dt>
-                <dd className="text-stone-600">{action}</dd>
+                <dd className="text-brand-navy-deep/70">{action}</dd>
               </React.Fragment>
             ))}
           </dl>
         </Popover>
       )}
 
-      <div className="glass-panel flex flex-row items-center gap-0.5 sm:gap-1 rounded-2xl border border-black/10 p-1 sm:p-1.5 shadow-xl select-none max-w-[calc(100vw-1rem)] max-sm:overflow-x-auto max-sm:[scrollbar-width:none]">
+      <div className="glass-brand flex flex-row items-center gap-0.5 sm:gap-1 rounded-2xl p-1 sm:p-1.5 select-none max-w-[calc(100vw-1rem)] max-sm:overflow-x-auto max-sm:[scrollbar-width:none]">
         {/* Zoom */}
         <ControlButton label="Zoom in" shortcut="+" onClick={onZoomIn}>
           <Plus className="h-4 w-4" />

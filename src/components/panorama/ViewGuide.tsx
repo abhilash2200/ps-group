@@ -26,14 +26,14 @@ export const ViewGuide: React.FC = () => {
 
   return (
     <div className="pointer-events-none absolute bottom-20 sm:bottom-28 left-1/2 -translate-x-1/2 z-20 transition-opacity duration-700 opacity-90 pano-fade-in">
-      <div className="glass-panel px-4 py-2 rounded-full border border-black/10 text-stone-700 text-xs font-normal flex items-center gap-3 shadow-lg">
-        <span className="flex items-center gap-1.5 text-stone-900 font-medium">
-          <Move className="w-3.5 h-3.5 text-[#9E7E52]" />
+      <div className="glass-brand px-4 py-2 rounded-full text-brand-navy-deep/80 text-xs font-normal flex items-center gap-3">
+        <span className="flex items-center gap-1.5 text-brand-navy-deep font-medium">
+          <Move className="w-3.5 h-3.5 text-brand-navy" />
           Drag to explore 360°
         </span>
-        <span className="text-stone-300">•</span>
-        <span className="flex items-center gap-1.5 text-stone-700">
-          <ZoomIn className="w-3.5 h-3.5 text-[#9E7E52]" />
+        <span className="text-brand-red/60">•</span>
+        <span className="flex items-center gap-1.5 text-brand-navy-deep/80">
+          <ZoomIn className="w-3.5 h-3.5 text-brand-navy" />
           Scroll to zoom
         </span>
       </div>

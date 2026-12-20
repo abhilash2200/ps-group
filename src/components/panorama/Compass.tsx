@@ -50,13 +50,13 @@ export const Compass: React.FC<CompassProps> = ({ heading, northYaw, hfov, hotsp
       aria-label={`Facing ${label}, ${Math.round(bearing)}°. Click to face north.`}
       title="Face north"
     >
-      <span className="glass-panel rounded-full w-16 h-16 flex items-center justify-center shadow-xl transition-transform group-hover:scale-105 group-active:scale-95">
+      <span className="glass-brand rounded-full w-16 h-16 flex items-center justify-center transition-transform group-hover:scale-105 group-active:scale-95">
         <svg viewBox="-50 -50 100 100" className="w-14 h-14" aria-hidden>
           {/* Visible field-of-view wedge (fixed, always pointing up) */}
           <path
             d={`M0 0 L${wedgeL.x} ${wedgeL.y} A38 38 0 0 1 ${wedgeR.x} ${wedgeR.y} Z`}
-            fill="#9E7E52"
-            fillOpacity={0.18}
+            fill="#00297A"
+            fillOpacity={0.16}
           />
 
           {/* Ticks every 30° */}
@@ -71,7 +71,7 @@ export const Compass: React.FC<CompassProps> = ({ heading, northYaw, hfov, hotsp
                 y1={p1.y}
                 x2={p2.x}
                 y2={p2.y}
-                stroke="#18191B"
+                stroke="#001A52"
                 strokeOpacity={i % 3 === 0 ? 0.55 : 0.25}
                 strokeWidth={i % 3 === 0 ? 2 : 1.25}
                 strokeLinecap="round"
@@ -91,7 +91,7 @@ export const Compass: React.FC<CompassProps> = ({ heading, northYaw, hfov, hotsp
                 dominantBaseline="central"
                 fontSize={d === 'N' ? 13 : 10}
                 fontWeight={d === 'N' ? 700 : 500}
-                fill={d === 'N' ? '#B4532A' : '#44403C'}
+                fill={d === 'N' ? '#DF0A00' : '#001A52'}
               >
                 {d}
               </text>
@@ -108,17 +108,17 @@ export const Compass: React.FC<CompassProps> = ({ heading, northYaw, hfov, hotsp
                 cx={p.x}
                 cy={p.y}
                 r={active ? 4 : 2.75}
-                fill={active ? '#18191B' : '#9E7E52'}
+                fill={active ? '#DF0A00' : '#00297A'}
                 stroke="#fff"
                 strokeWidth={1.25}
               />
             );
           })}
 
-          <circle r={2.5} fill="#18191B" />
+          <circle r={2.5} fill="#001A52" />
         </svg>
       </span>
-      <span className="glass-panel rounded-full px-2 py-0.5 text-[10px] font-mono tabular-nums text-stone-700 shadow">
+      <span className="glass-brand rounded-full px-2 py-0.5 text-[10px] font-mono tabular-nums text-brand-navy-deep">
         {label} {Math.round(bearing)}°
       </span>
     </button>

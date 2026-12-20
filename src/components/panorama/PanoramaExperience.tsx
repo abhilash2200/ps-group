@@ -110,7 +110,7 @@ export function PanoramaExperience() {
           <MenuButton />
         </div>
 
-        <div className="pointer-events-auto glass-panel rounded-full p-1.5 shadow-xl flex items-center gap-1.5 border border-black/10 select-none">
+        <div className="pointer-events-auto glass-brand rounded-full p-1.5 flex items-center gap-1.5 select-none">
           {/* Floor Dropdown Selector */}
           <FloorDropdown
             floors={projectConfig.floors}
@@ -118,7 +118,7 @@ export function PanoramaExperience() {
             onSelectFloor={handleSelectFloor}
           />
 
-          <div className="w-px h-4 bg-black/15 mx-0.5" />
+          <div className="w-px h-4 bg-brand-navy/15 mx-0.5" />
 
           {/* Three View Switcher (Day, Sunset, Night) */}
           <TimeSelector
