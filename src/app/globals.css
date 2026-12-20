@@ -118,3 +118,24 @@ body {
     animation: none;
   }
 }
+
+/* 360° tour: walk arrows float gently so they read as "go here" */
+@keyframes scene-link-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+.scene-link-bob {
+  animation: scene-link-bob 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene-link-bob {
+    animation: none;
+  }
+}

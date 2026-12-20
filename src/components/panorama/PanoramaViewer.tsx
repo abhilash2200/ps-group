@@ -6,6 +6,7 @@ import { HotspotOverlay } from '@/components/panorama/HotspotOverlay';
 import { ControlsPanel, ViewerControls } from '@/components/panorama/ViewerControls';
 import { ViewGuide } from '@/components/panorama/ViewGuide';
 import { HotspotPicker, PickedPoint, usePickMode } from '@/components/panorama/HotspotPicker';
+import { SceneLinkOverlay, ViewerLink } from '@/components/panorama/SceneLinkOverlay';
 import {
   KRPANO_ENABLED,
   buildPanoramaXml,
@@ -44,9 +45,11 @@ interface PanoramaViewerProps {
   imageSrc: string;
   /** Small (~50KB) version of imageSrc, shown instantly on first load. */
   previewSrc?: string;
+  /** Name of the place shown (floor or tour scene). A new name crossfades like moving to a new place. */
   floorLabel: string;
-  elevation: string;
-  timeOfDay: TimeOfDay;
+  elevation?: string;
+  /** Time of day of the floor views; leave out for tour scenes. */
+  timeOfDay?: TimeOfDay;
   hotspots: Hotspot[];
   activeHotspot: Hotspot | null;
   onSelectHotspot: (hotspot: Hotspot | null) => void;
@@ -65,12 +68,22 @@ interface PanoramaViewerProps {
   onIntroDone?: () => void;
   /** Hide the zoom/rotate controls (e.g. during the opening shot). */
   hideControls?: boolean;
-  /** Turn the camera to this landmark whenever it changes (e.g. one named in the page URL). */
-  lookAtHotspot?: Hotspot | null;
+  /** Turn the camera to this direction whenever a new value is passed (e.g. a landmark named in the URL). */
+  lookAt?: { yaw: number; pitch: number; fov?: number } | null;
+  /** Walk arrows to other 360° scenes (tours). */
+  links?: ViewerLink[];
+  /** A walk arrow was followed: show the scene `id` next. */
+  onFollowLink?: (id: string) => void;
   className?: string;
 }
 
 type KrpanoStatus = 'checking' | 'ready' | 'unavailable';
+
+const NO_LINKS: ViewerLink[] = [];
+/** Walking to another scene: turn and step towards the arrow for this long, then switch. */
+const WALK_MS = 650;
+/** How far the view narrows while stepping forward (fraction of the current field of view). */
+const WALK_ZOOM = 0.72;
 
 /** Crossfade timings (ms). Time-of-day is slower so it reads as the light changing. */
 /** A landmark's name shows while its pin is within this fraction of the screen width from the centre. */
@@ -97,7 +110,9 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
   hotspots,
   activeHotspot,
   onSelectHotspot,
-  lookAtHotspot,
+  lookAt,
+  links = NO_LINKS,
+  onFollowLink,
   verticalCoverage = DEFAULT_VERTICAL_COVERAGE,
   preloadSrcs,
   intro,
@@ -146,6 +161,9 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
     onLoaded: requestRender,
   });
 
+  /** A walk to another scene in progress (see handleFollowLink): the view's width to return to. */
+  const walkRef = useRef<{ fov: number; timer: ReturnType<typeof setTimeout> } | null>(null);
+
   // ---------- Hotspot pins: positioned imperatively, every frame ----------
 
   const pinElsRef = useRef(new Map<string, HTMLDivElement>());
@@ -161,6 +179,12 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
     pinsDirtyRef.current = true;
     requestRender();
   }, [hotspots, requestRender]);
+  const linksRef = useRef(links);
+  useEffect(() => {
+    linksRef.current = links;
+    pinsDirtyRef.current = true;
+    requestRender();
+  }, [links, requestRender]);
 
   /** Writes each pin's transform directly (no React render). */
   // Hotspot picker (?pick): its markers are positioned like pins
@@ -195,6 +219,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
       if (el.dataset.focus !== focusFlag) el.dataset.focus = focusFlag;
     };
     for (const h of hotspotsRef.current) place(h.id, h.yaw, h.pitch);
+    for (const l of linksRef.current) place(l.id, l.yaw, l.pitch);
     for (const p of picksRef.current) place(p.id, p.yaw, p.pitch);
   }, [viewportRef]);
 
@@ -489,7 +514,12 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
     if (!shown) onFirstImageRef.current?.();
 
     const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (floorChanged && !reduceMotion) {
+    const walk = walkRef.current;
+    if (floorChanged && walk) {
+      // Arrived from a walk arrow: widen back out as the new scene fades in
+      walkRef.current = null;
+      targetFovRef.current = walk.fov;
+    } else if (floorChanged && !reduceMotion) {
       // Subtle push-in and settle, so moving between floors feels like travelling
       const baseFov = targetFovRef.current;
       targetFovRef.current = baseFov * 0.9;
@@ -597,8 +627,34 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
     lookToRef.current = lookTo;
   });
   useEffect(() => {
-    if (lookAtHotspot) lookToRef.current(lookAtHotspot.yaw, lookAtHotspot.pitch, Math.min(cameraStore.get().fov, 60));
-  }, [lookAtHotspot, cameraStore]);
+    if (lookAt) lookToRef.current(lookAt.yaw, lookAt.pitch, lookAt.fov);
+  }, [lookAt]);
+
+  // Following a walk arrow: turn to it and step forward (narrowing the view), then hand
+  // over to the next scene. Its image crossfades in while the view widens back out.
+  const onFollowLinkRef = useRef(onFollowLink);
+  useEffect(() => {
+    onFollowLinkRef.current = onFollowLink;
+  });
+  const handleFollowLink = useCallback(
+    (link: ViewerLink) => {
+      if (walkRef.current) return;
+      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      if (reduceMotion || krpano) {
+        onFollowLinkRef.current?.(link.id);
+        return;
+      }
+      setIsAutoRotate(false);
+      const fov = targetFovRef.current;
+      flyTo(link.yaw, Math.max(-10, Math.min(10, link.pitch)), fov * WALK_ZOOM, WALK_MS);
+      walkRef.current = {
+        fov,
+        timer: setTimeout(() => onFollowLinkRef.current?.(link.id), WALK_MS * 0.8),
+      };
+    },
+    [krpano, flyTo, targetFovRef]
+  );
+  useEffect(() => () => clearTimeout(walkRef.current?.timer), []);
 
   // Fullscreen: fade the controls out after a few idle seconds, back on any activity
   useEffect(() => {
@@ -677,14 +733,14 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
       >
         <Loader2 className="w-8 h-8 animate-spin text-[#9E7E52]" />
         <span className="text-xs uppercase tracking-widest font-mono text-stone-700">
-          Loading {floorLabel} • {timeOfDay.toUpperCase()} view...
+          Loading {timeOfDay ? `${floorLabel} • ${timeOfDay.toUpperCase()} view` : floorLabel}...
         </span>
       </div>
       {isLoading && (loadedSrc || displayUrl) && !displayIsPreview && (
         <div className="absolute bottom-8 left-1/2 -translate-x-1/2 z-30 pointer-events-none pano-fade-in">
           <div className="glass-panel rounded-full px-4 py-2 flex items-center gap-2 text-[11px] uppercase tracking-widest font-mono text-stone-700">
             <Loader2 className="w-3.5 h-3.5 animate-spin text-[#9E7E52]" />
-            {floorLabel} • {timeOfDay}
+            {timeOfDay ? `${floorLabel} • ${timeOfDay}` : floorLabel}
           </div>
         </div>
       )}
@@ -698,7 +754,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
           <span className="text-sm text-stone-700 text-center px-6">
             {rendererFailed
               ? "Your browser can't display the 360° view."
-              : `Couldn't load the ${floorLabel} ${timeOfDay} view.`}
+              : `Couldn't load the ${floorLabel}${timeOfDay ? ` ${timeOfDay}` : ''} view.`}
           </span>
           {!rendererFailed && (
             <button
@@ -718,6 +774,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
           onSelectHotspot={handleSelectHotspot}
           registerPin={registerPin}
         />
+        {links.length > 0 && <SceneLinkOverlay links={links} onFollow={handleFollowLink} registerPin={registerPin} />}
       </div>
 
       {pickMode ? (

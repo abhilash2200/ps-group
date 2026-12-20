@@ -1,12 +1,12 @@
 import type { Metadata } from 'next';
-import { AmenitiesExperience } from '@/components/map/AmenitiesExperience';
+import { TourExperience } from '@/components/tour/TourExperience';
 
 export const metadata: Metadata = {
-  title: 'Amenities Nearby',
+  title: 'Amenities 360° Walkthrough',
   description:
-    'An interactive map of the schools, hospitals, shopping, transport and landmarks around a PS Group development, with the way to each.',
+    'Walk through the amenities of a PS Group development in 360°: lobby, clubhouse, gym, pool, play area, café, court and sky deck.',
 };
 
 export default function AmenitiesPage() {
-  return <AmenitiesExperience />;
+  return <TourExperience />;
 }

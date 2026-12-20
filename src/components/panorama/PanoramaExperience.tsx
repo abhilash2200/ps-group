@@ -8,6 +8,7 @@ import { getImageTier, pickImage } from '@/lib/panorama/image-tier';
 import { FloorDropdown } from '@/components/selectors/FloorDropdown';
 import { TimeSelector } from '@/components/selectors/TimeSelector';
 import { MenuButton } from '@/components/site/SiteMenu';
+import { BackButton } from '@/components/site/BackButton';
 import { cn } from '@/lib/utils';
 
 /** ?landmark=<hotspot id>: open on that landmark (the amenities map links here with it). */
@@ -34,7 +35,7 @@ export function PanoramaExperience() {
   // Once the opening shot has landed, turn to the landmark named in the URL (once)
   const landmarkId = useLandmarkParam();
   const landmarkShown = useRef(false);
-  const [lookAtHotspot, setLookAtHotspot] = useState<Hotspot | null>(null);
+  const [lookAt, setLookAt] = useState<{ yaw: number; pitch: number; fov: number } | null>(null);
   const currentHotspots = projectConfig.floors.find((f) => f.id === selectedFloorId)?.hotspots[selectedTime];
   useEffect(() => {
     if (landmarkShown.current || !landmarkId || !(landed || reduceMotion)) return;
@@ -43,7 +44,7 @@ export function PanoramaExperience() {
     if (!hotspot) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-off selection from the URL after the intro
     setActiveHotspot(hotspot);
-    setLookAtHotspot(hotspot);
+    setLookAt({ yaw: hotspot.yaw, pitch: hotspot.pitch, fov: 60 });
   }, [landmarkId, landed, reduceMotion, currentHotspots]);
 
   // Current floor data
@@ -88,7 +89,7 @@ export function PanoramaExperience() {
         preloadSrcs={preloadSrcs}
         activeHotspot={activeHotspot}
         onSelectHotspot={setActiveHotspot}
-        lookAtHotspot={lookAtHotspot}
+        lookAt={lookAt}
         intro={reduceMotion ? undefined : firstImageShown ? 'play' : 'hold'}
         onFirstImage={handleFirstImage}
         onIntroDone={handleLanded}
@@ -104,7 +105,10 @@ export function PanoramaExperience() {
           !landed && !reduceMotion && 'opacity-0 [&_*]:pointer-events-none!'
         )}
       >
-        <MenuButton />
+        <div className="flex items-center gap-2">
+          <BackButton />
+          <MenuButton />
+        </div>
 
         <div className="pointer-events-auto glass-panel rounded-full p-1.5 shadow-xl flex items-center gap-1.5 border border-black/10 select-none">
           {/* Floor Dropdown Selector */}

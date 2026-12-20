@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore 
 import { amenitiesConfig } from '@/config/amenities-config';
 import { Amenity, AmenityCategoryId } from '@/types/amenity';
 import { MenuButton } from '@/components/site/SiteMenu';
+import { BackButton } from '@/components/site/BackButton';
 import { MapViewer } from './MapViewer';
 import { AmenityList } from './AmenityList';
 import { AmenityCard } from './AmenityCard';
@@ -88,7 +89,8 @@ export function AmenitiesExperience() {
         className="absolute inset-0"
       />
 
-      <div className="absolute left-3 top-3 z-40 sm:left-6 sm:top-6">
+      <div className="absolute left-3 top-3 z-40 flex items-center gap-2 sm:left-6 sm:top-6">
+        <BackButton fallbackHref="/amenities" />
         <MenuButton />
       </div>
 

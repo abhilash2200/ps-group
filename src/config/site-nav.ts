@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { Compass, MapPinned } from 'lucide-react';
+import { Compass, Footprints, MapPinned } from 'lucide-react';
 
 export interface SiteNavItem {
   href: string;
@@ -20,7 +20,13 @@ export const SITE_NAV: SiteNavItem[] = [
   {
     href: '/amenities',
     label: 'Amenities',
-    description: 'Explore schools, hospitals, shopping and transport nearby',
+    description: 'Walk through the clubhouse, gym, pool and more in 360°',
+    icon: Footprints,
+  },
+  {
+    href: '/amenities/nearby',
+    label: 'Neighbourhood',
+    description: 'Schools, hospitals, shopping and transport on the map',
     icon: MapPinned,
   },
 ];

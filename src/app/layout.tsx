@@ -6,6 +6,7 @@ import "@fontsource/poppins/600.css";
 import "@fontsource/poppins/700.css";
 import "./globals.css";
 import { DisableContextMenu } from "@/components/DisableContextMenu";
+import { RouteHistory } from "@/components/site/BackButton";
 
 export const metadata: Metadata = {
   title: { default: "PS Group", template: "%s | PS Group" },
@@ -22,6 +23,7 @@ export default function RootLayout({
     <html lang="en" className="h-full overflow-hidden antialiased">
       <body className="h-full w-full overflow-hidden bg-[#EFECE6] text-[#18191B] font-sans">
         <DisableContextMenu />
+        <RouteHistory />
         {children}
       </body>
     </html>

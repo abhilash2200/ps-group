@@ -10,6 +10,10 @@
  *        public/panoramas/<floor-id>/<time>.webp           source size (max 8192px)  capable desktops
  *     -> src/config/panorama-manifest.json                 paths + sizes, read by the app
  *
+ *   raw-panoramas/tour/<scene-id>.<png|jpg|...>          amenities walkthrough scenes
+ *     -> public/panoramas/tour/<scene-id>[-preview|-medium|-4k].webp   same sizes as above
+ *     -> src/config/tour-manifest.json                     read by tour-config.ts
+ *
  * Usage: npm run panoramas            (skips outputs newer than their source)
  *        npm run panoramas -- --force (rebuild everything)
  */
@@ -21,6 +25,9 @@ const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const SRC_DIR = path.join(ROOT, 'raw-panoramas');
 const OUT_DIR = path.join(ROOT, 'public', 'panoramas');
 const MANIFEST = path.join(ROOT, 'src', 'config', 'panorama-manifest.json');
+const TOUR_SRC_DIR = path.join(SRC_DIR, 'tour');
+const TOUR_OUT_DIR = path.join(OUT_DIR, 'tour');
+const TOUR_MANIFEST = path.join(ROOT, 'src', 'config', 'tour-manifest.json');
 
 const TIMES = ['day', 'sunset', 'night'];
 const EXTENSIONS = ['.png', '.jpg', '.jpeg', '.tif', '.tiff', '.webp'];
@@ -96,3 +103,28 @@ for (const floor of floors) {
 
 await writeFile(MANIFEST, JSON.stringify(manifest, null, 2) + '\n');
 console.log(`\nManifest written: ${path.relative(ROOT, MANIFEST)}`);
+
+// Amenities walkthrough: one image per scene, named by the scene id
+const tourManifest = {};
+const tourSources = await readdir(TOUR_SRC_DIR).catch(() => []);
+for (const srcName of tourSources.filter((f) => EXTENSIONS.includes(path.extname(f).toLowerCase())).sort()) {
+  const scene = path.parse(srcName).name;
+  const srcFile = path.join(TOUR_SRC_DIR, srcName);
+  await mkdir(TOUR_OUT_DIR, { recursive: true });
+  const { width: srcWidth, height: srcHeight } = await sharp(srcFile, { limitInputPixels: false }).metadata();
+  const entry = {};
+  for (const tier of TIERS) {
+    if (tier.name !== 'full' && tier.name !== 'preview' && srcWidth <= tier.width) continue;
+    const fileName = `${scene}${tier.suffix}.webp`;
+    const result = await buildTier(srcFile, srcWidth, path.join(TOUR_OUT_DIR, fileName), tier);
+    entry[tier.name] = { src: `/panoramas/tour/${fileName}`, width: result.width, height: result.height };
+    const note = result.skipped ? 'up to date' : `${(result.size / 1024 / 1024).toFixed(2)} MB`;
+    console.log(`  tour/${fileName.padEnd(24)} ${result.width}x${result.height}  ${note}`);
+  }
+  entry.large ??= entry.full;
+  entry.medium ??= entry.large;
+  tourManifest[scene] = entry;
+  console.log(`✓ tour/${scene}  (source ${srcName}, ${srcWidth}x${srcHeight})`);
+}
+await writeFile(TOUR_MANIFEST, JSON.stringify(tourManifest, null, 2) + '\n');
+console.log(`Manifest written: ${path.relative(ROOT, TOUR_MANIFEST)} (${Object.keys(tourManifest).length} scenes)`);
