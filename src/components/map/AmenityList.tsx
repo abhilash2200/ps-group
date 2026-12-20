@@ -42,7 +42,7 @@ export const AmenityList: React.FC<AmenityListProps> = ({
       data-map-ui
       data-map-inset
       className={cn(
-        'glass-panel pano-fade-in absolute z-30 flex flex-col rounded-3xl',
+        'glass-brand pano-fade-in absolute z-30 flex flex-col rounded-3xl',
         'inset-x-3 bottom-3 max-h-[55dvh]',
         'sm:inset-x-auto sm:left-6 sm:top-20 sm:bottom-6 sm:w-80 sm:max-h-none',
         className
@@ -54,11 +54,16 @@ export const AmenityList: React.FC<AmenityListProps> = ({
         className="flex items-center gap-3 px-4 pt-4 pb-2 text-left sm:pointer-events-none sm:px-5 sm:pt-5"
       >
         <span className="min-w-0 flex-1">
-          <span className="block text-[11px] font-mono uppercase tracking-[0.2em] text-[#9E7E52]">Nearby</span>
-          <span className="block truncate text-base font-medium tracking-wide text-stone-900">{title}</span>
+          <span className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.2em] text-brand-red">
+            <span className="h-px w-4 bg-brand-red" />
+            Nearby
+          </span>
+          <span className="mt-0.5 block truncate text-base font-medium tracking-wide text-brand-navy-deep">{title}</span>
         </span>
-        <span className="shrink-0 rounded-full bg-black/5 px-2.5 py-1 text-xs text-stone-600">{visible.length} places</span>
-        <ChevronUp className={cn('h-4 w-4 shrink-0 text-stone-500 transition-transform sm:hidden', expanded && 'rotate-180')} />
+        <span className="shrink-0 rounded-full bg-brand-navy/10 px-2.5 py-1 text-xs font-medium text-brand-navy">
+          {visible.length} places
+        </span>
+        <ChevronUp className={cn('h-4 w-4 shrink-0 text-brand-navy/60 transition-transform sm:hidden', expanded && 'rotate-180')} />
       </button>
 
       {/* Category filters */}
@@ -67,7 +72,9 @@ export const AmenityList: React.FC<AmenityListProps> = ({
           onClick={() => onToggleCategory('all')}
           className={cn(
             'shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer',
-            hidden.size === 0 ? 'bg-[#18191B] text-white' : 'bg-black/5 text-stone-700 hover:bg-black/10'
+            hidden.size === 0
+              ? 'bg-gradient-to-br from-brand-navy to-brand-navy-deep text-white shadow-[0_6px_16px_-8px_rgba(0,41,122,0.8)]'
+              : 'bg-white/50 text-brand-navy-deep hover:bg-white/80'
           )}
         >
           All
@@ -83,7 +90,7 @@ export const AmenityList: React.FC<AmenityListProps> = ({
               style={on ? { backgroundColor: c.color } : undefined}
               className={cn(
                 'flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer',
-                on ? 'text-white' : 'bg-black/5 text-stone-700 hover:bg-black/10'
+                on ? 'text-white' : 'bg-white/50 text-brand-navy-deep hover:bg-white/80'
               )}
             >
               <Icon className="h-3.5 w-3.5" style={on ? undefined : { color: c.color }} />
@@ -106,20 +113,23 @@ export const AmenityList: React.FC<AmenityListProps> = ({
                 }}
                 aria-current={active ? 'true' : undefined}
                 className={cn(
-                  'flex w-full items-center gap-3 rounded-2xl p-2.5 text-left transition-colors cursor-pointer',
-                  'focus-visible:outline-2 focus-visible:outline-[#9E7E52]',
-                  active ? 'bg-[#18191B] text-white' : 'hover:bg-white'
+                  'relative flex w-full items-center gap-3 overflow-hidden rounded-2xl p-2.5 text-left transition-all duration-300 cursor-pointer',
+                  'focus-visible:outline-2 focus-visible:outline-brand-red',
+                  active
+                    ? 'bg-gradient-to-br from-brand-navy to-brand-navy-deep text-white shadow-[0_10px_24px_-12px_rgba(0,41,122,0.8)]'
+                    : 'text-brand-navy-deep hover:bg-white/60'
                 )}
               >
+                {active && <span className="absolute left-0 top-1/2 h-6 w-1 -translate-y-1/2 rounded-r-full bg-brand-red" />}
                 <span
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white ring-1 ring-white/40"
                   style={{ backgroundColor: colorOf(a.category) }}
                 >
                   <Icon className="h-4 w-4" />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">{a.name}</span>
-                  <span className={cn('block text-xs', active ? 'text-white/60' : 'text-stone-500')}>
+                  <span className={cn('block text-xs', active ? 'text-white/70' : 'text-brand-navy-deep/60')}>
                     {a.distance} · {a.travelTime}
                   </span>
                 </span>
@@ -127,7 +137,7 @@ export const AmenityList: React.FC<AmenityListProps> = ({
             </li>
           );
         })}
-        {visible.length === 0 && <li className="px-3 py-6 text-center text-sm text-stone-500">No places in these categories.</li>}
+        {visible.length === 0 && <li className="px-3 py-6 text-center text-sm text-brand-navy-deep/60">No places in these categories.</li>}
       </ul>
     </aside>
   );

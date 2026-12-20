@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+/* Brand colours, taken from the logo (public/logo.png): bg-brand-navy, text-brand-red, ... */
+@theme {
+  --color-brand-navy: #00297a;
+  --color-brand-navy-light: #1f4fb4;
+  --color-brand-navy-deep: #001a52;
+  --color-brand-red: #df0a00;
+}
+
 :root {
   --background: #FBFBFA;
   --foreground: #18191B;
@@ -46,6 +54,29 @@ body {
   -webkit-backdrop-filter: blur(16px);
   border: 1px solid rgba(0, 0, 0, 0.08);
   box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.08);
+}
+
+/*
+ * Brand glass for sidebars and menus: see-through frosted panel with a navy tint,
+ * a bright top edge like real glass, and a navy-tinted shadow.
+ */
+.glass-brand {
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.38) 55%, rgba(225, 233, 250, 0.42) 100%);
+  backdrop-filter: blur(22px) saturate(170%);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.75),
+    inset 0 0 0 1px rgba(0, 41, 122, 0.06),
+    0 24px 60px -18px rgba(0, 26, 82, 0.45);
+}
+
+/* No backdrop blur (old browsers): fall back to a more solid panel so text stays readable */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-brand {
+    background: rgba(255, 255, 255, 0.92);
+  }
 }
 
 /* Panorama: soft fade for hotspots, cards and the loading pill when views change */
