@@ -64,7 +64,7 @@ export const projectConfig: ProjectConfig = {
     completionYear: "Q4 2026",
     units: "188 Private Residences & Sky Penthouses",
   },
-  defaultFloorId: "floor-20",
+  defaultFloorId: "floor-40",
   defaultTimeOfDay: "day",
   floors: [
     {

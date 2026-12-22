@@ -1,11 +1,9 @@
 import type { LucideIcon } from 'lucide-react';
-import { Compass, Footprints, MapPinned } from 'lucide-react';
+import { Compass, Footprints } from 'lucide-react';
 
 export interface SiteNavItem {
   href: string;
   label: string;
-  /** One line under the label in the home page menu. */
-  description: string;
   icon: LucideIcon;
 }
 
@@ -14,20 +12,12 @@ export const SITE_NAV: SiteNavItem[] = [
   {
     href: '/360-view',
     label: '360° View',
-    description: 'See the view from every floor, by day, at sunset and at night',
     icon: Compass,
   },
   {
     href: '/amenities',
     label: 'Amenities',
-    description: 'Walk through the clubhouse, gym, pool and more in 360°',
     icon: Footprints,
-  },
-  {
-    href: '/amenities/nearby',
-    label: 'Neighbourhood',
-    description: 'Schools, hospitals, shopping and transport on the map',
-    icon: MapPinned,
   },
 ];
 

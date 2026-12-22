@@ -64,7 +64,7 @@ interface PanoramaViewerProps {
   intro?: 'hold' | 'play';
   /** Called once the first image (preview or full) has been handed to the renderer. */
   onFirstImage?: () => void;
-  /** Called when the opening shot has landed (or was skipped by the user). */
+  /** Called when the opening shot has landed. */
   onIntroDone?: () => void;
   /** Hide the zoom/rotate controls (e.g. during the opening shot). */
   hideControls?: boolean;
@@ -132,7 +132,8 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
   const [controlsCollapsed, setControlsCollapsed] = useState(false);
 
   // krpano state
-  const [krpanoStatus, setKrpanoStatus] = useState<KrpanoStatus>(KRPANO_ENABLED ? 'checking' : 'unavailable');
+  const useKrpanoEngine = KRPANO_ENABLED && !intro;
+  const [krpanoStatus, setKrpanoStatus] = useState<KrpanoStatus>(useKrpanoEngine ? 'checking' : 'unavailable');
   const [krpano, setKrpano] = useState<KrpanoInstance | null>(null);
   const krPanoLoadedRef = useRef(false);
   const isCanvasMode = krpanoStatus === 'unavailable';
@@ -284,7 +285,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
   // ---------- krpano: detect, embed once, unmount cleanly ----------
 
   useEffect(() => {
-    if (!KRPANO_ENABLED) return;
+    if (!useKrpanoEngine) return;
     let mounted = true;
     checkKrpanoScriptAvailable().then((available) => {
       if (!mounted) return;
@@ -316,7 +317,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
       mounted = false;
       removeKrpanoViewer(KRPANO_VIEWER_ID);
     };
-  }, []);
+  }, [useKrpanoEngine]);
 
   // Load / switch panorama inside the existing krpano viewer (no re-embed)
   useEffect(() => {
@@ -396,7 +397,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
     if (!shot) return;
     introShotRef.current = null;
     jumpTo(shot.endYaw, 0, DEFAULT_FOV);
-    setIsAutoRotate(true);
+    setIsAutoRotate(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
     pinsDirtyRef.current = true;
     onIntroDoneRef.current?.();
   }, [jumpTo]);
@@ -434,7 +435,12 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
           finishIntro();
           cam = getCamera();
         } else {
-          cam = introCam;
+          // The flat canvas fallback can spin and zoom but cannot project a sphere.
+          cam = renderer.kind === 'webgl' ? introCam : {
+            hlookat: introCam.hlookat,
+            vlookat: 0,
+            fov: DEFAULT_FOV + 45 * (introCam.fisheye ?? 0),
+          };
           introRunning = shot.start !== null;
         }
       }
@@ -579,31 +585,13 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
       }
     : gestures.handleResetView;
 
-  // ---------- Opening shot: start it, or let the user skip it ----------
-
+  // Start once the first texture is ready. Only the final frame ends the shot.
   useEffect(() => {
     const shot = introShotRef.current;
     if (intro !== 'play' || !shot || shot.start !== null) return;
-    // The planet needs the WebGL engine; anything else goes straight to the normal view
-    if (!isCanvasMode || rendererRef.current?.kind !== 'webgl') {
-      finishIntro();
-      return;
-    }
     shot.start = performance.now();
     requestRender();
-
-    // Any interaction skips straight to the end
-    const container = containerRef.current;
-    const skip = () => finishIntro();
-    container?.addEventListener('pointerdown', skip);
-    container?.addEventListener('wheel', skip, { passive: true });
-    window.addEventListener('keydown', skip);
-    return () => {
-      container?.removeEventListener('pointerdown', skip);
-      container?.removeEventListener('wheel', skip);
-      window.removeEventListener('keydown', skip);
-    };
-  }, [intro, isCanvasMode, finishIntro, requestRender]);
+  }, [intro, requestRender]);
 
   /** Smooth cinematic turn to a direction (both engines). */
   const lookTo = (yaw: number, pitch: number, fov?: number) => {

@@ -1,8 +1,7 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
-import { ChevronLeft, MapPinned, ArrowRight } from 'lucide-react';
+import { ChevronLeft } from 'lucide-react';
 import { TourScene } from '@/types/tour';
 import { cn } from '@/lib/utils';
 
@@ -88,20 +87,6 @@ export const TourSidebar: React.FC<TourSidebarProps> = ({ title, scenes, activeI
           })}
         </ul>
       </nav>
-
-      <Link
-        href="/amenities/nearby"
-        className="group m-3 mt-0 flex items-center gap-3 rounded-2xl bg-white/50 p-3 text-brand-navy-deep transition-colors hover:bg-white/80"
-      >
-        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-navy/10 text-brand-navy transition-colors group-hover:bg-brand-navy group-hover:text-white">
-          <MapPinned className="h-4 w-4" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-medium">Neighbourhood map</span>
-          <span className="block text-xs text-brand-navy-deep/60">Schools, hospitals, shopping</span>
-        </span>
-        <ArrowRight className="h-4 w-4 text-brand-navy/40 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-red" />
-      </Link>
     </aside>
   );
 };

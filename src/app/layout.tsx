@@ -20,7 +20,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="h-full overflow-hidden antialiased">
+    // Browser extensions can inject crxlauncher attributes before hydration.
+    <html lang="en" className="h-full overflow-hidden antialiased" suppressHydrationWarning>
       <body className="h-full w-full overflow-hidden bg-[#EFECE6] text-[#18191B] font-sans">
         <DisableContextMenu />
         <RouteHistory />

@@ -5,9 +5,9 @@ import { createPortal } from 'react-dom';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ArrowRight, Home, Menu, X } from 'lucide-react';
+import { ArrowRight, ChevronRight, Home, Menu, X } from 'lucide-react';
+import { startPanoramaVisit } from '@/lib/panorama/visit';
 import { SITE_NAV } from '@/config/site-nav';
-import { projectConfig } from '@/config/project-config';
 import { cn } from '@/lib/utils';
 
 const Logo: React.FC<{ className?: string }> = ({ className }) => (
@@ -33,16 +33,17 @@ const NavList: React.FC<{ onNavigate?: () => void }> = ({ onNavigate }) => {
   return (
     <nav aria-label="Site sections">
       <ul className="space-y-2">
-        {SITE_NAV.map(({ href, label, description, icon: Icon }) => {
+        {SITE_NAV.map(({ href, label, icon: Icon }) => {
           const active = pathname === href;
           return (
             <li key={href}>
               <Link
                 href={href}
                 onClick={onNavigate}
+                onNavigate={href === '/360-view' ? startPanoramaVisit : undefined}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'group relative flex items-center gap-3.5 overflow-hidden rounded-2xl p-3.5 transition-all duration-300',
+                  'group relative flex items-center gap-3 overflow-hidden rounded-2xl p-2.5 transition-all duration-300',
                   'focus-visible:outline-2 focus-visible:outline-brand-red',
                   active
                     ? 'bg-gradient-to-br from-brand-navy to-brand-navy-deep text-white shadow-[0_10px_30px_-10px_rgba(0,41,122,0.7)]'
@@ -53,7 +54,7 @@ const NavList: React.FC<{ onNavigate?: () => void }> = ({ onNavigate }) => {
                 {active && <span className="absolute left-0 top-1/2 h-8 w-1 -translate-y-1/2 rounded-r-full bg-brand-red" />}
                 <span
                   className={cn(
-                    'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors duration-300',
+                    'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors duration-300',
                     active
                       ? 'bg-white/15 text-white ring-1 ring-white/20'
                       : 'bg-brand-navy/10 text-brand-navy group-hover:bg-brand-navy group-hover:text-white',
@@ -63,9 +64,6 @@ const NavList: React.FC<{ onNavigate?: () => void }> = ({ onNavigate }) => {
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-[15px] font-medium tracking-wide">{label}</span>
-                  <span className={cn('block text-xs leading-snug', active ? 'text-white/70' : 'text-brand-navy-deep/60')}>
-                    {description}
-                  </span>
                 </span>
                 <ArrowRight
                   className={cn(
@@ -82,38 +80,63 @@ const NavList: React.FC<{ onNavigate?: () => void }> = ({ onNavigate }) => {
   );
 };
 
-/** Home page: the menu as a panel down the left side (a bottom sheet on phones). */
-export const HomeMenu: React.FC = () => (
-  <aside
-    className={cn(
-      'glass-brand pano-fade-in absolute z-30 flex flex-col',
-      // Phones: a sheet along the bottom; larger screens: a panel down the left
-      'inset-x-3 bottom-3 rounded-3xl p-4',
-      'sm:inset-x-auto sm:left-6 sm:top-6 sm:bottom-6 sm:w-[22rem] sm:p-6',
-    )}
-  >
-    {/* Clear glass at the top, frosting more towards the text so it stays readable over busy footage */}
-    <span className="pointer-events-none absolute inset-x-0 bottom-0 h-3/4 rounded-b-3xl bg-gradient-to-t from-white/75 via-white/45 to-transparent" />
+export const HomeMenu: React.FC = () => {
+  const [open, setOpen] = useState(false);
+  const toggle = React.useRef<HTMLButtonElement>(null);
+  const menu = React.useRef<HTMLElement>(null);
+  const motion = 'transition-transform duration-[450ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none';
 
-    <Logo className="relative h-7 sm:h-9 self-start" />
-    <BrandRule className="relative mt-4 hidden sm:block" />
+  useEffect(() => {
+    if (!open) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !menu.current?.contains(event.target)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', closeOutside, true);
+    return () => document.removeEventListener('pointerdown', closeOutside, true);
+  }, [open]);
 
-    <div className="relative mt-4 sm:mt-auto">
-      <p className="hidden sm:flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.2em] text-brand-red">
-        <span className="h-px w-5 bg-brand-red" />
-        {projectConfig.location}
-      </p>
-      <h1 className="hidden sm:block mt-3 text-2xl font-light leading-tight tracking-wide text-brand-navy-deep">
-        {projectConfig.tagline}
-      </h1>
-      <p className="hidden sm:block mt-3 text-sm leading-relaxed text-brand-navy-deep/70">{projectConfig.description}</p>
-    </div>
-
-    <div className="relative mt-3 sm:mt-8">
-      <NavList />
-    </div>
-  </aside>
-);
+  return (
+    <aside
+      ref={menu}
+      className={cn(
+        'absolute left-0 top-1/2 z-30 w-[min(14rem,calc(100vw-3rem))] -translate-y-1/2',
+        motion,
+        open ? 'translate-x-0' : '-translate-x-full',
+      )}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          setOpen(false);
+          toggle.current?.focus();
+        }
+      }}
+    >
+      <button
+        ref={toggle}
+        type="button"
+        aria-label={open ? 'Close menu' : 'Open menu'}
+        aria-controls="home-navigation"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="absolute left-full top-1/2 flex h-11 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-r-xl bg-white/90 text-brand-navy shadow-md after:absolute after:inset-y-0 after:left-0 after:w-11 hover:bg-white focus-visible:outline-2 focus-visible:outline-brand-red"
+      >
+        <ChevronRight className={cn('size-4', motion, open ? 'rotate-180' : 'rotate-0')} />
+      </button>
+      <div
+        id="home-navigation"
+        inert={!open}
+        className="glass-brand max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-r-2xl p-2"
+      >
+        <div className="flex flex-col items-center gap-1 py-2">
+          <Logo className="h-6" />
+          <h1 className="text-base font-semibold tracking-widest text-brand-navy-deep">ODESSEY</h1>
+        </div>
+        <NavList />
+      </div>
+    </aside>
+  );
+};
 
 /** False during server rendering and hydration, true after (portals need document.body). */
 const useIsClient = () =>
@@ -125,7 +148,7 @@ const useIsClient = () =>
 
 /**
  * Other pages: the logo with a menu button, top left. It opens a drawer with
- * every section, so people can move between the 360° view and the amenities map.
+ * every section, so people can move between the 360° view and the amenities tour.
  */
 export const MenuButton: React.FC<{ className?: string }> = ({ className }) => {
   const [open, setOpen] = useState(false);
@@ -186,7 +209,7 @@ export const MenuButton: React.FC<{ className?: string }> = ({ className }) => {
               aria-modal="true"
               aria-label="Menu"
               className={cn(
-                'glass-brand absolute left-3 top-3 bottom-3 flex w-[min(22rem,calc(100vw-1.5rem))] flex-col rounded-3xl p-5 sm:left-6 sm:top-6 sm:bottom-6 sm:p-6',
+                'glass-brand absolute left-3 top-1/2 flex max-h-[calc(100dvh-1.5rem)] w-[min(18rem,calc(100vw-1.5rem))] -translate-y-1/2 flex-col overflow-y-auto rounded-3xl p-4 sm:left-6',
                 'transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]',
                 open ? 'translate-x-0' : '-translate-x-[calc(100%+2rem)]',
               )}
@@ -203,14 +226,14 @@ export const MenuButton: React.FC<{ className?: string }> = ({ className }) => {
               </div>
               <BrandRule className="mt-4" />
 
-              <div className="mt-6">
+              <div className="mt-3">
                 <NavList onNavigate={() => setOpen(false)} />
               </div>
 
               <Link
                 href="/"
                 onClick={() => setOpen(false)}
-                className="mt-auto flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-brand-navy-deep/70 hover:bg-white/60 hover:text-brand-navy transition-colors"
+                className="mt-2 flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-brand-navy-deep/70 hover:bg-white/60 hover:text-brand-navy transition-colors"
               >
                 <Home className="h-4 w-4" /> Back to home
               </Link>

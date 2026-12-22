@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
+import { usePanoramaVisit } from '@/lib/panorama/visit';
 import { projectConfig } from '@/config/project-config';
 import { TimeOfDay, Hotspot } from '@/types/project';
 import { PanoramaViewer } from '@/components/panorama/PanoramaViewer';
@@ -21,6 +22,11 @@ function useLandmarkParam(): string | null {
 }
 
 export function PanoramaExperience() {
+  const visit = usePanoramaVisit();
+  return <PanoramaSession key={visit} />;
+}
+
+function PanoramaSession() {
   const [selectedFloorId, setSelectedFloorId] = useState<string>(projectConfig.defaultFloorId);
   const [selectedTime, setSelectedTime] = useState<TimeOfDay>(projectConfig.defaultTimeOfDay);
   const [activeHotspot, setActiveHotspot] = useState<Hotspot | null>(null);
@@ -30,7 +36,6 @@ export function PanoramaExperience() {
   const [firstImageShown, setFirstImageShown] = useState(false);
   const handleFirstImage = useCallback(() => setFirstImageShown(true), []);
   const handleLanded = useCallback(() => setLanded(true), []);
-  const reduceMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
   // Once the opening shot has landed, turn to the landmark named in the URL (once)
   const landmarkId = useLandmarkParam();
@@ -38,14 +43,14 @@ export function PanoramaExperience() {
   const [lookAt, setLookAt] = useState<{ yaw: number; pitch: number; fov: number } | null>(null);
   const currentHotspots = projectConfig.floors.find((f) => f.id === selectedFloorId)?.hotspots[selectedTime];
   useEffect(() => {
-    if (landmarkShown.current || !landmarkId || !(landed || reduceMotion)) return;
+    if (landmarkShown.current || !landmarkId || !landed) return;
     landmarkShown.current = true;
     const hotspot = currentHotspots?.find((h) => h.id === landmarkId);
     if (!hotspot) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-off selection from the URL after the intro
     setActiveHotspot(hotspot);
     setLookAt({ yaw: hotspot.yaw, pitch: hotspot.pitch, fov: 60 });
-  }, [landmarkId, landed, reduceMotion, currentHotspots]);
+  }, [landmarkId, landed, currentHotspots]);
 
   // Current floor data
   const currentFloor = useMemo(() => {
@@ -90,10 +95,10 @@ export function PanoramaExperience() {
         activeHotspot={activeHotspot}
         onSelectHotspot={setActiveHotspot}
         lookAt={lookAt}
-        intro={reduceMotion ? undefined : firstImageShown ? 'play' : 'hold'}
+        intro={firstImageShown ? 'play' : 'hold'}
         onFirstImage={handleFirstImage}
         onIntroDone={handleLanded}
-        hideControls={!landed && !reduceMotion}
+        hideControls={!landed}
         className="w-full h-full"
       />
 
@@ -102,7 +107,7 @@ export function PanoramaExperience() {
       <div
         className={cn(
           'absolute top-4 inset-x-4 sm:top-6 sm:inset-x-8 z-30 flex flex-wrap items-start justify-between gap-3 pointer-events-none transition-opacity duration-700',
-          !landed && !reduceMotion && 'opacity-0 [&_*]:pointer-events-none!'
+          !landed && 'opacity-0 [&_*]:pointer-events-none!'
         )}
       >
         <div className="flex items-center gap-2">
