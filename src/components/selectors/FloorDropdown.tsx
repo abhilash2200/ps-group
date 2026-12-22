@@ -56,15 +56,16 @@ export const FloorDropdown: React.FC<FloorDropdownProps> = ({
             return (
               <button
                 key={floor.id}
+                disabled={floor.floorNumber === 10 || floor.floorNumber === 20}
                 onClick={() => {
                   onSelectFloor(floor.id);
                   setIsOpen(false);
                 }}
                 className={cn(
-                  'flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all text-left cursor-pointer',
+                  'flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-50',
                   isSelected
                     ? 'bg-gradient-to-br from-brand-navy to-brand-navy-deep text-white shadow-[0_6px_16px_-6px_rgba(0,41,122,0.7)] font-medium'
-                    : 'text-brand-navy-deep hover:bg-white/60 hover:text-brand-navy'
+                    : 'text-brand-navy-deep enabled:hover:bg-white/60 enabled:hover:text-brand-navy'
                 )}
               >
                 <div className="flex flex-col">

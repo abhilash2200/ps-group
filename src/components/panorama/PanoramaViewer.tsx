@@ -25,6 +25,7 @@ import {
   KRPANO_VIEWER_ID,
   MAX_FOV,
   MIN_FOV,
+  ZOOM_REFERENCE_FOV,
 } from '@/lib/panorama/types';
 import {
   ScreenPoint,
@@ -517,8 +518,9 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
         : floorChanged
           ? FADE_FLOOR_MS
           : FADE_TIME_OF_DAY_MS;
-    // Allow 8x zoom only when the native detail layer is available.
-    minFovRef.current = renderer.kind === 'webgl' && hasHighResolutionTiles(displayUrl) ? 10 : MIN_FOV;
+    minFovRef.current = renderer.kind === 'webgl' && hasHighResolutionTiles(displayUrl)
+      ? ZOOM_REFERENCE_FOV / 4
+      : MIN_FOV;
     renderer.setImage(tex, fadeMs, displayUrl);
     shownRef.current = { url: displayUrl, floor: floorLabel, preview: displayIsPreview };
     if (!shown) onFirstImageRef.current?.();
@@ -606,7 +608,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
       destination = {
         hlookat: activeHotspot.yaw,
         vlookat: activeHotspot.pitch,
-        fov: Math.max(minFovRef.current, Math.min(camera.fov, 16)),
+        fov: minFovRef.current,
       };
     } else {
       returnView.current = null;
