@@ -184,22 +184,22 @@
       "preview": {
         "src": "/panoramas/floor-40/night-preview.webp",
         "width": 1280,
-        "height": 720
+        "height": 641
       },
       "medium": {
         "src": "/panoramas/floor-40/night-medium.webp",
         "width": 2048,
-        "height": 1152
+        "height": 1025
+      },
+      "large": {
+        "src": "/panoramas/floor-40/night-4k.webp",
+        "width": 4096,
+        "height": 2050
       },
       "full": {
         "src": "/panoramas/floor-40/night.webp",
-        "width": 3840,
-        "height": 2160
-      },
-      "large": {
-        "src": "/panoramas/floor-40/night.webp",
-        "width": 3840,
-        "height": 2160
+        "width": 8192,
+        "height": 4100
       }
     }
   }

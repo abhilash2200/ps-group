@@ -42,7 +42,10 @@ const HotspotOverlayImpl: React.FC<HotspotOverlayProps> = ({
           >
             <button
               onClick={() => onSelectHotspot(isActive ? null : hotspot)}
-              className="group relative flex items-center justify-center p-2 rounded-full cursor-pointer focus:outline-none focus-visible:outline-2 focus-visible:outline-[#9E7E52]"
+              className={cn(
+                'group relative flex items-center justify-center p-2 rounded-full cursor-pointer focus:outline-none focus-visible:outline-2 focus-visible:outline-[#9E7E52] transition-transform duration-500',
+                isActive && '-translate-y-10'
+              )}
               aria-label={`View landmark ${hotspot.name}`}
               aria-pressed={isActive}
             >

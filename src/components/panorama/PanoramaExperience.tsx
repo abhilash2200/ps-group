@@ -5,7 +5,7 @@ import { usePanoramaVisit } from '@/lib/panorama/visit';
 import { projectConfig } from '@/config/project-config';
 import { TimeOfDay, Hotspot } from '@/types/project';
 import { PanoramaViewer } from '@/components/panorama/PanoramaViewer';
-import { getImageTier, pickImage } from '@/lib/panorama/image-tier';
+import { getImageTier } from '@/lib/panorama/image-tier';
 import { FloorDropdown } from '@/components/selectors/FloorDropdown';
 import { TimeSelector } from '@/components/selectors/TimeSelector';
 import { MenuButton } from '@/components/site/SiteMenu';
@@ -40,7 +40,6 @@ function PanoramaSession() {
   // Once the opening shot has landed, turn to the landmark named in the URL (once)
   const landmarkId = useLandmarkParam();
   const landmarkShown = useRef(false);
-  const [lookAt, setLookAt] = useState<{ yaw: number; pitch: number; fov: number } | null>(null);
   const currentHotspots = projectConfig.floors.find((f) => f.id === selectedFloorId)?.hotspots[selectedTime];
   useEffect(() => {
     if (landmarkShown.current || !landmarkId || !landed) return;
@@ -49,7 +48,6 @@ function PanoramaSession() {
     if (!hotspot) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-off selection from the URL after the intro
     setActiveHotspot(hotspot);
-    setLookAt({ yaw: hotspot.yaw, pitch: hotspot.pitch, fov: 60 });
   }, [landmarkId, landed, currentHotspots]);
 
   // Current floor data
@@ -58,17 +56,19 @@ function PanoramaSession() {
   }, [selectedFloorId]);
 
   // Panorama for this floor and time of day, sized for this device (see image-tier.ts)
-  const currentImageSrc = pickImage(currentFloor.images[selectedTime]).src;
+  // Keep a lightweight full-sphere base under the visible 8K/native tiles.
+  const baseTier = getImageTier() === 'medium' ? 'medium' : 'large';
+  const currentImageSrc = currentFloor.images[selectedTime][baseTier].src;
 
   // Other times of day on this floor, preloaded so switching fades in quickly (not on data saver)
   const preloadSrcs = useMemo(
     () =>
-      getImageTier() === 'medium'
+      !landed || baseTier === 'medium'
         ? []
         : Object.values(currentFloor.images)
-        .map((tiers) => pickImage(tiers).src)
+        .map((tiers) => tiers[baseTier].src)
         .filter((src) => src !== currentImageSrc),
-    [currentFloor, currentImageSrc]
+    [baseTier, currentFloor, currentImageSrc, landed]
   );
 
   const handleSelectFloor = (floorId: string) => {
@@ -94,7 +94,6 @@ function PanoramaSession() {
         preloadSrcs={preloadSrcs}
         activeHotspot={activeHotspot}
         onSelectHotspot={setActiveHotspot}
-        lookAt={lookAt}
         intro={firstImageShown ? 'play' : 'hold'}
         onFirstImage={handleFirstImage}
         onIntroDone={handleLanded}

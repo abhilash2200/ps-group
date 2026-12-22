@@ -39,6 +39,7 @@ import { PANORAMA_BG } from '@/lib/panorama/canvas-renderer';
 import { getTexture, hasFullTexture, usePanoramaTexture } from '@/lib/panorama/use-panorama-texture';
 import { usePanoramaPhysics } from '@/lib/panorama/use-panorama-physics';
 import { usePanoramaGestures } from '@/lib/panorama/use-panorama-gestures';
+import { hasHighResolutionTiles } from '@/lib/panorama/detail-cache';
 import { introCamera } from '@/lib/panorama/intro-shot';
 
 interface PanoramaViewerProps {
@@ -68,8 +69,6 @@ interface PanoramaViewerProps {
   onIntroDone?: () => void;
   /** Hide the zoom/rotate controls (e.g. during the opening shot). */
   hideControls?: boolean;
-  /** Turn the camera to this direction whenever a new value is passed (e.g. a landmark named in the URL). */
-  lookAt?: { yaw: number; pitch: number; fov?: number } | null;
   /** Walk arrows to other 360° scenes (tours). */
   links?: ViewerLink[];
   /** A walk arrow was followed: show the scene `id` next. */
@@ -110,7 +109,6 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
   hotspots,
   activeHotspot,
   onSelectHotspot,
-  lookAt,
   links = NO_LINKS,
   onFollowLink,
   verticalCoverage = DEFAULT_VERTICAL_COVERAGE,
@@ -150,6 +148,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
     coverageRef,
     viewportRef,
     isAutoRotateRef,
+    minFovRef,
     targetFovRef,
     flyTo,
     jumpTo,
@@ -224,15 +223,18 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
     for (const p of picksRef.current) place(p.id, p.yaw, p.pitch);
   }, [viewportRef]);
 
-  const handleDeselectHotspot = useCallback(() => onSelectHotspot(null), [onSelectHotspot]);
+  const returnView = useRef<ReturnType<typeof getCamera> | null>(null);
+  const handleDeselectHotspot = useCallback(() => {
+    // Explicit reset has its own destination.
+    returnView.current = null;
+    onSelectHotspot(null);
+  }, [onSelectHotspot]);
 
   /** Hiding the pins also closes the open landmark card. */
   const handleToggleHotspots = useCallback(() => {
-    setHotspotsVisible((visible) => {
-      if (visible) onSelectHotspot(null);
-      return !visible;
-    });
-  }, [onSelectHotspot]);
+    if (hotspotsVisible) onSelectHotspot(null);
+    setHotspotsVisible(!hotspotsVisible);
+  }, [hotspotsVisible, onSelectHotspot]);
 
   const gestures = usePanoramaGestures({
     containerRef,
@@ -515,7 +517,9 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
         : floorChanged
           ? FADE_FLOOR_MS
           : FADE_TIME_OF_DAY_MS;
-    renderer.setImage(tex, fadeMs);
+    // Allow 8x zoom only when the native detail layer is available.
+    minFovRef.current = renderer.kind === 'webgl' && hasHighResolutionTiles(displayUrl) ? 10 : MIN_FOV;
+    renderer.setImage(tex, fadeMs, displayUrl);
     shownRef.current = { url: displayUrl, floor: floorLabel, preview: displayIsPreview };
     if (!shown) onFirstImageRef.current?.();
 
@@ -536,7 +540,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
       }, FADE_FLOOR_MS * 0.45);
     }
     requestRender();
-  }, [isCanvasMode, displayUrl, displayIsPreview, floorLabel, targetFovRef, requestRender]);
+  }, [isCanvasMode, displayUrl, displayIsPreview, floorLabel, minFovRef, targetFovRef, requestRender]);
 
   useEffect(
     () => () => {
@@ -593,30 +597,29 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
     requestRender();
   }, [intro, requestRender]);
 
-  /** Smooth cinematic turn to a direction (both engines). */
-  const lookTo = (yaw: number, pitch: number, fov?: number) => {
+  // Pins, the landmark list and deep links all share the same return point.
+  useEffect(() => {
+    const camera = krpano ? cameraStore.get() : getCamera();
+    let destination = returnView.current;
+    if (activeHotspot) {
+      returnView.current ??= camera;
+      destination = {
+        hlookat: activeHotspot.yaw,
+        vlookat: activeHotspot.pitch,
+        fov: Math.max(minFovRef.current, Math.min(camera.fov, 16)),
+      };
+    } else {
+      returnView.current = null;
+    }
+    if (!destination) return;
+    const { hlookat, vlookat, fov } = destination;
     setIsAutoRotate(false);
     if (krpano) {
-      krpano.call(`lookto(${yaw}, ${pitch}, ${fov ?? krFov()}, smooth())`);
+      krpano.call(`lookto(${hlookat}, ${vlookat}, ${fov}, smooth())`);
     } else {
-      flyTo(yaw, pitch, fov);
+      flyTo(hlookat, vlookat, fov, 1400);
     }
-  };
-
-  // Selecting a landmark (pin or list) turns the camera to it
-  const handleSelectHotspot = (hotspot: Hotspot | null) => {
-    if (hotspot) lookTo(hotspot.yaw, hotspot.pitch, Math.min(cameraStore.get().fov, 60));
-    onSelectHotspot(hotspot);
-  };
-
-  // A landmark chosen from outside the viewer: turn to it the same way
-  const lookToRef = useRef(lookTo);
-  useEffect(() => {
-    lookToRef.current = lookTo;
-  });
-  useEffect(() => {
-    if (lookAt) lookToRef.current(lookAt.yaw, lookAt.pitch, lookAt.fov);
-  }, [lookAt]);
+  }, [activeHotspot, cameraStore, flyTo, getCamera, krpano, minFovRef]);
 
   // Following a walk arrow: turn to it and step forward (narrowing the view), then hand
   // over to the next scene. Its image crossfades in while the view widens back out.
@@ -759,7 +762,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
         <HotspotOverlay
           hotspots={hotspots}
           activeHotspot={activeHotspot}
-          onSelectHotspot={handleSelectHotspot}
+          onSelectHotspot={onSelectHotspot}
           registerPin={registerPin}
         />
         {links.length > 0 && <SceneLinkOverlay links={links} onFollow={handleFollowLink} registerPin={registerPin} />}
@@ -801,7 +804,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
           onToggleGyroscope={gestures.toggleGyroscope}
           hotspots={hotspots}
           activeHotspotId={activeHotspot?.id}
-          onSelectLandmark={handleSelectHotspot}
+          onSelectLandmark={onSelectHotspot}
           openPanel={openPanel}
           onOpenPanelChange={setOpenPanel}
           collapsed={controlsCollapsed}

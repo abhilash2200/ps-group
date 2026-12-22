@@ -1,0 +1,38 @@
+{
+  "/panoramas/floor-40/day-4k.webp": [
+    {
+      "prefix": "/panoramas/floor-40/day-tiles/8k",
+      "width": 8192,
+      "height": 4101
+    },
+    {
+      "prefix": "/panoramas/floor-40/day-tiles/native",
+      "width": 14383,
+      "height": 7200
+    }
+  ],
+  "/panoramas/floor-40/sunset-4k.webp": [
+    {
+      "prefix": "/panoramas/floor-40/sunset-tiles/8k",
+      "width": 8192,
+      "height": 4101
+    },
+    {
+      "prefix": "/panoramas/floor-40/sunset-tiles/native",
+      "width": 14384,
+      "height": 7200
+    }
+  ],
+  "/panoramas/floor-40/night-4k.webp": [
+    {
+      "prefix": "/panoramas/floor-40/night-tiles/8k",
+      "width": 8192,
+      "height": 4100
+    },
+    {
+      "prefix": "/panoramas/floor-40/night-tiles/native",
+      "width": 14385,
+      "height": 7200
+    }
+  ]
+}

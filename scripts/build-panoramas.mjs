@@ -19,9 +19,11 @@
  */
 import { readdir, mkdir, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildTiles } from './build-panorama-tiles.mjs';
 import sharp from 'sharp';
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const SRC_DIR = path.join(ROOT, 'raw-panoramas');
 const OUT_DIR = path.join(ROOT, 'public', 'panoramas');
 const MANIFEST = path.join(ROOT, 'src', 'config', 'panorama-manifest.json');
@@ -64,6 +66,9 @@ async function buildTier(srcFile, srcWidth, outFile, tier) {
 }
 
 const manifest = {};
+const tiles = {};
+// The three project-wide master JPEGs belong to Floor 40.
+const masters = await readdir(SRC_DIR);
 const floors = (await readdir(SRC_DIR, { withFileTypes: true }))
   .filter((d) => d.isDirectory() && d.name.startsWith('floor-'))
   .map((d) => d.name)
@@ -75,12 +80,14 @@ for (const floor of floors) {
   await mkdir(outFloorDir, { recursive: true });
 
   for (const time of TIMES) {
-    const srcName = await findSource(floorDir, time);
+    const master = floor === 'floor-40' && masters.find(file =>
+      path.parse(file).name.toLowerCase() === time && /\.jpe?g$/i.test(file));
+    const srcName = master || await findSource(floorDir, time);
     if (!srcName) {
       console.warn(`! ${floor}/${time}: no source image (expected ${time}.png/.jpg/...)`);
       continue;
     }
-    const srcFile = path.join(floorDir, srcName);
+    const srcFile = path.join(master ? SRC_DIR : floorDir, srcName);
     const { width: srcWidth, height: srcHeight } = await sharp(srcFile, { limitInputPixels: false }).metadata();
     const entry = {};
 
@@ -93,6 +100,9 @@ for (const floor of floors) {
       const note = result.skipped ? 'up to date' : `${(result.size / 1024 / 1024).toFixed(2)} MB`;
       console.log(`  ${floor}/${fileName.padEnd(20)} ${result.width}x${result.height}  ${note}`);
     }
+    if (srcWidth > 4096) {
+      tiles[entry.large.src] = await buildTiles(srcFile, srcWidth, '/panoramas/' + floor + '/' + time, force);
+    }
     entry.large ??= entry.full;
     entry.medium ??= entry.large;
 
@@ -101,6 +111,7 @@ for (const floor of floors) {
   }
 }
 
+await writeFile(path.join(ROOT, 'src/config/panorama-tiles.json'), JSON.stringify(tiles, null, 2) + '\n');
 await writeFile(MANIFEST, JSON.stringify(manifest, null, 2) + '\n');
 console.log(`\nManifest written: ${path.relative(ROOT, MANIFEST)}`);
 
@@ -126,5 +137,5 @@ for (const srcName of tourSources.filter((f) => EXTENSIONS.includes(path.extname
   tourManifest[scene] = entry;
   console.log(`✓ tour/${scene}  (source ${srcName}, ${srcWidth}x${srcHeight})`);
 }
-await writeFile(TOUR_MANIFEST, JSON.stringify(tourManifest, null, 2) + '\n');
+if (Object.keys(tourManifest).length) await writeFile(TOUR_MANIFEST, JSON.stringify(tourManifest, null, 2) + '\n');
 console.log(`Manifest written: ${path.relative(ROOT, TOUR_MANIFEST)} (${Object.keys(tourManifest).length} scenes)`);

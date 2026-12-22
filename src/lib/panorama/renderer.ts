@@ -1,3 +1,4 @@
+import { createDetailCache } from './detail-cache';
 import { CameraState } from './types';
 import { ProjectionMode } from './projection';
 import { PANORAMA_BG, renderPanoramaToCanvas } from './canvas-renderer';
@@ -10,7 +11,7 @@ export interface PanoramaRenderer {
    * Shows a new image. fadeMs > 0 crossfades from what is on screen (or from the
    * background on first load). The swap may complete a few frames later.
    */
-  setImage(src: TextureSource | null, fadeMs?: number): void;
+  setImage(src: TextureSource | null, fadeMs?: number, url?: string): void;
   render(camera: CameraState, verticalCoverage: number, now: number): void;
   /** True while a texture upload or crossfade is in progress (keeps the render loop running). */
   isTransitioning(): boolean;
@@ -70,6 +71,9 @@ uniform mat3 u_rot;
 uniform float u_fisheye;
 uniform sampler2D u_tex;
 uniform sampler2D u_prev;
+uniform sampler2D u_detail;
+uniform sampler2D u_index;
+uniform vec2 u_detailSize;
 uniform float u_mix;
 uniform float u_hasPrev;
 uniform float u_vCoverage;
@@ -105,6 +109,15 @@ void main() {
     // Blend in (approximately) linear light so the change reads as real
     // illumination shifting, not a muddy dip through grey.
     cur = sqrt(mix(prev * prev, cur * cur, u_mix));
+  }
+  if (u_detailSize.x > 0.0) {
+    vec2 pixel = uv * u_detailSize;
+    vec2 cell = floor(pixel / 1020.0);
+    vec3 entry = texture2D(u_index, (cell + 0.5) / 32.0).rgb;
+    vec2 slot = floor(entry.xy * 255.0 + 0.5);
+    vec2 localPixel = pixel - cell * 1020.0 + 2.0;
+    vec3 detail = texture2D(u_detail, (slot * 1024.0 + localPixel) / 4096.0).rgb;
+    cur = mix(cur, detail, smoothstep(0.0, 1.0, entry.z));
   }
   gl_FragColor = vec4(cur, 1.0);
 }`;
@@ -169,6 +182,8 @@ function createWebGLRenderer(canvas: HTMLCanvasElement, onNeedsRender: () => voi
   let texture: WebGLTexture | null = null; // on screen
   let prevTexture: WebGLTexture | null = null; // fading out, or staging the next upload
   let uniforms: Record<string, WebGLUniformLocation | null> = {};
+  let detail: ReturnType<typeof createDetailCache>;
+  let currentUrl = '';
   let currentImage: TextureSource | null = null;
   let hasTexture = false;
   let hasPrev = false;
@@ -216,11 +231,14 @@ function createWebGLRenderer(canvas: HTMLCanvasElement, onNeedsRender: () => voi
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
 
     uniforms = {};
-    for (const name of ['u_tex', 'u_prev', 'u_mix', 'u_hasPrev', 'u_tanHalf', 'u_rot', 'u_fisheye', 'u_vCoverage', 'u_hasTex', 'u_bg']) {
+    for (const name of ['u_tex', 'u_prev', 'u_detail', 'u_index', 'u_detailSize', 'u_mix', 'u_hasPrev', 'u_tanHalf', 'u_rot', 'u_fisheye', 'u_vCoverage', 'u_hasTex', 'u_bg']) {
       uniforms[name] = gl.getUniformLocation(program, name);
     }
     gl.uniform1i(uniforms.u_tex, 0);
     gl.uniform1i(uniforms.u_prev, 1);
+    gl.uniform1i(uniforms.u_detail, 2);
+    gl.uniform1i(uniforms.u_index, 3);
+    detail = createDetailCache(gl, onNeedsRender);
     gl.uniform3f(uniforms.u_bg, BG[0], BG[1], BG[2]);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
 
@@ -317,9 +335,11 @@ function createWebGLRenderer(canvas: HTMLCanvasElement, onNeedsRender: () => voi
     }
   };
 
-  const setImage = (src: TextureSource | null, fadeMs = 0) => {
+  const setImage = (src: TextureSource | null, fadeMs = 0, url = "") => {
     if (src === currentImage) return;
     currentImage = src;
+    currentUrl = url;
+    detail.reset();
     cancelJob();
     if (!src) {
       hasTexture = false;
@@ -353,6 +373,7 @@ function createWebGLRenderer(canvas: HTMLCanvasElement, onNeedsRender: () => voi
   const handleLost = (e: Event) => {
     e.preventDefault();
     lost = true;
+    detail.reset();
     cancelJob();
   };
   const handleRestored = () => {
@@ -360,7 +381,7 @@ function createWebGLRenderer(canvas: HTMLCanvasElement, onNeedsRender: () => voi
     if (!init()) return;
     const img = currentImage;
     currentImage = null;
-    if (img) setImage(img, 0);
+    if (img) setImage(img, 0, currentUrl);
     onNeedsRender();
   };
   canvas.addEventListener('webglcontextlost', handleLost);
@@ -377,7 +398,7 @@ function createWebGLRenderer(canvas: HTMLCanvasElement, onNeedsRender: () => voi
     projection: 'rectilinear',
     setImage,
     isTransitioning() {
-      return fade.active || !!job?.strips;
+      return fade.active || !!job?.strips || detail.busy();
     },
     render(camera, verticalCoverage, now) {
       if (lost || !program) return;
@@ -396,8 +417,15 @@ function createWebGLRenderer(canvas: HTMLCanvasElement, onNeedsRender: () => voi
       const ratio = Math.min(w, h) / Math.max(w, h);
 
       gl.viewport(0, 0, w, h);
-      gl.uniform2f(uniforms.u_tanHalf, w >= h ? extent : extent * ratio, w >= h ? extent * ratio : extent);
-      gl.uniformMatrix3fv(uniforms.u_rot, false, rotationMatrix(camera.hlookat, camera.vlookat));
+      const halfX = w >= h ? extent : extent * ratio;
+      const halfY = w >= h ? extent * ratio : extent;
+      const rot = rotationMatrix(camera.hlookat, camera.vlookat);
+      const level = hasTexture && !job && mix >= 1 && d === 0
+        ? detail.update(currentUrl, camera.fov, rot, halfX, halfY, verticalCoverage * DEG, now)
+        : undefined;
+      gl.uniform2f(uniforms.u_detailSize, level?.width ?? 0, level?.height ?? 0);
+      gl.uniform2f(uniforms.u_tanHalf, halfX, halfY);
+      gl.uniformMatrix3fv(uniforms.u_rot, false, rot);
       gl.uniform1f(uniforms.u_fisheye, d);
       gl.uniform1f(uniforms.u_vCoverage, verticalCoverage * DEG);
       gl.uniform1f(uniforms.u_hasTex, hasTexture ? 1 : 0);
@@ -412,6 +440,7 @@ function createWebGLRenderer(canvas: HTMLCanvasElement, onNeedsRender: () => voi
     },
     dispose() {
       disposed = true;
+      detail.dispose();
       cancelJob();
       canvas.removeEventListener('webglcontextlost', handleLost);
       canvas.removeEventListener('webglcontextrestored', handleRestored);

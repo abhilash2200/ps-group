@@ -254,6 +254,7 @@ export function usePanoramaGestures({
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       cancelFlight();
+      setIsAutoRotate(false);
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
       const delta = Math.max(-150, Math.min(150, e.deltaY * unit));
       targetFovRef.current *= Math.exp(delta * 0.0015);
@@ -261,21 +262,23 @@ export function usePanoramaGestures({
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, [containerRef, enabled, targetFovRef, requestRender, cancelFlight]);
+  }, [containerRef, enabled, targetFovRef, requestRender, cancelFlight, setIsAutoRotate]);
 
   // ---------- Buttons ----------
 
   const handleZoomIn = useCallback(() => {
     cancelFlight();
-    targetFovRef.current -= 12;
+    setIsAutoRotate(false);
+    targetFovRef.current -= Math.min(12, targetFovRef.current * 0.25);
     requestRender();
-  }, [targetFovRef, requestRender, cancelFlight]);
+  }, [targetFovRef, requestRender, cancelFlight, setIsAutoRotate]);
 
   const handleZoomOut = useCallback(() => {
     cancelFlight();
-    targetFovRef.current += 12;
+    setIsAutoRotate(false);
+    targetFovRef.current += Math.min(12, targetFovRef.current / 3);
     requestRender();
-  }, [targetFovRef, requestRender, cancelFlight]);
+  }, [targetFovRef, requestRender, cancelFlight, setIsAutoRotate]);
 
   /** Absolute zoom (zoom slider). */
   const handleSetFov = useCallback(
@@ -404,11 +407,11 @@ export function usePanoramaGestures({
           break;
         case '+':
         case '=':
-          targetFovRef.current -= 8;
+          targetFovRef.current -= Math.min(8, targetFovRef.current * 0.2);
           break;
         case '-':
         case '_':
-          targetFovRef.current += 8;
+          targetFovRef.current += Math.min(8, targetFovRef.current / 4);
           break;
         default:
           handleResetView();

@@ -35,6 +35,7 @@ export function usePanoramaPhysics() {
   const targetHlookatRef = useRef(0);
   const currentVlookatRef = useRef(0);
   const targetVlookatRef = useRef(0);
+  const minFovRef = useRef(MIN_FOV);
   const currentFovRef = useRef(DEFAULT_FOV);
   const targetFovRef = useRef(DEFAULT_FOV);
 
@@ -163,7 +164,7 @@ export function usePanoramaPhysics() {
       const coverage = coverageRef.current;
 
       // FOV
-      targetFovRef.current = clamp(targetFovRef.current, MIN_FOV, getMaxFov(width, height, mode, coverage));
+      targetFovRef.current = clamp(targetFovRef.current, minFovRef.current, getMaxFov(width, height, mode, coverage));
       const fovDiff = targetFovRef.current - currentFovRef.current;
       const isFovAnimating = Math.abs(fovDiff) > 0.01;
       currentFovRef.current = isFovAnimating
@@ -205,6 +206,7 @@ export function usePanoramaPhysics() {
     targetHlookatRef,
     currentVlookatRef,
     targetVlookatRef,
+    minFovRef,
     currentFovRef,
     targetFovRef,
     velocityRef,
