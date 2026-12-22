@@ -129,11 +129,12 @@ interface TextureOptions {
   src: string;
   /** Tiny version shown first on the very first load, then replaced by `src`. */
   previewSrc?: string;
+  previewOnSwitch?: boolean;
   enabled: boolean;
   onLoaded: () => void;
 }
 
-export function usePanoramaTexture({ src, previewSrc, enabled, onLoaded }: TextureOptions) {
+export function usePanoramaTexture({ src, previewSrc, previewOnSwitch, enabled, onLoaded }: TextureOptions) {
   const [loadedSrc, setLoadedSrc] = useState<string | null>(() => (fullCache.has(src) ? src : null));
   const [previewReady, setPreviewReady] = useState<string | null>(null);
   const [errorSrc, setErrorSrc] = useState<string | null>(null);
@@ -141,8 +142,8 @@ export function usePanoramaTexture({ src, previewSrc, enabled, onLoaded }: Textu
 
   const hasError = errorSrc === src;
   const isLoading = enabled && loadedSrc !== src && !hasError;
-  // Previews only matter until the first full image is on screen
-  const wantPreview = enabled && !!previewSrc && loadedSrc === null;
+  // Tour previews are warmed in advance and can cover slower scene downloads.
+  const wantPreview = enabled && !!previewSrc && (loadedSrc === null || (!!previewOnSwitch && loadedSrc !== src && !fullCache.has(src)));
 
   // Full-resolution texture
   useEffect(() => {

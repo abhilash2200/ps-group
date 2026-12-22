@@ -10,11 +10,12 @@
  *        public/panoramas/<floor-id>/<time>.webp           source size (max 8192px)  capable desktops
  *     -> src/config/panorama-manifest.json                 paths + sizes, read by the app
  *
- *   raw-panoramas/tour/<scene-id>.<png|jpg|...>          amenities walkthrough scenes
+ *   public/aminets-img/                                  amenities walkthrough scenes
  *     -> public/panoramas/tour/<scene-id>[-preview|-medium|-4k].webp   same sizes as above
  *     -> src/config/tour-manifest.json                     read by tour-config.ts
  *
  * Usage: npm run panoramas            (skips outputs newer than their source)
+ *        npm run panoramas -- --tour-only (build just the amenities walkthrough)
  *        npm run panoramas -- --force (rebuild everything)
  */
 import { readdir, mkdir, stat, writeFile } from 'node:fs/promises';
@@ -27,7 +28,7 @@ const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const SRC_DIR = path.join(ROOT, 'raw-panoramas');
 const OUT_DIR = path.join(ROOT, 'public', 'panoramas');
 const MANIFEST = path.join(ROOT, 'src', 'config', 'panorama-manifest.json');
-const TOUR_SRC_DIR = path.join(SRC_DIR, 'tour');
+const TOUR_SRC_DIR = path.join(ROOT, 'public', 'aminets-img');
 const TOUR_OUT_DIR = path.join(OUT_DIR, 'tour');
 const TOUR_MANIFEST = path.join(ROOT, 'src', 'config', 'tour-manifest.json');
 
@@ -69,7 +70,7 @@ const manifest = {};
 const tiles = {};
 // The three project-wide master JPEGs belong to Floor 40.
 const masters = await readdir(SRC_DIR);
-const floors = (await readdir(SRC_DIR, { withFileTypes: true }))
+const floors = process.argv.includes('--tour-only') ? [] : (await readdir(SRC_DIR, { withFileTypes: true }))
   .filter((d) => d.isDirectory() && d.name.startsWith('floor-'))
   .map((d) => d.name)
   .sort();
@@ -111,17 +112,33 @@ for (const floor of floors) {
   }
 }
 
-await writeFile(path.join(ROOT, 'src/config/panorama-tiles.json'), JSON.stringify(tiles, null, 2) + '\n');
-await writeFile(MANIFEST, JSON.stringify(manifest, null, 2) + '\n');
-console.log(`\nManifest written: ${path.relative(ROOT, MANIFEST)}`);
+if (floors.length) {
+  await writeFile(path.join(ROOT, 'src/config/panorama-tiles.json'), JSON.stringify(tiles, null, 2) + '\n');
+  await writeFile(MANIFEST, JSON.stringify(manifest, null, 2) + '\n');
+  console.log(`\nManifest written: ${path.relative(ROOT, MANIFEST)}`);
+}
 
-// Amenities walkthrough: one image per scene, named by the scene id
 const tourManifest = {};
-const tourSources = await readdir(TOUR_SRC_DIR).catch(() => []);
-for (const srcName of tourSources.filter((f) => EXTENSIONS.includes(path.extname(f).toLowerCase())).sort()) {
-  const scene = path.parse(srcName).name;
+const sources = {
+  podium: 'Podium_view.png',
+  'reading-retreat': 'Reading Retreat.png',
+  'garden-pod': 'Garden Pod.png',
+  'kids-pool': 'Kids Pool.png',
+  'lap-pool': 'Lap Pool.png',
+  jacuzzi: 'jacuzzi.png',
+  'waterside-cafe-deck': 'waterside cafe deck.png',
+  'floating-deck': 'Floating Deck.png',
+  'sunken-water-cove': 'Sunken Water Cove.png',
+};
+await mkdir(TOUR_OUT_DIR, { recursive: true });
+const plan = path.join(TOUR_SRC_DIR, 'Podium top view_with name.png');
+const planOutput = path.join(TOUR_OUT_DIR, 'plan.webp');
+if (force || (await mtime(planOutput)) <= (await mtime(plan))) {
+  await sharp(plan).resize({ width: 2400 }).webp({ quality: 92 }).toFile(planOutput);
+}
+for (const [scene, srcName] of Object.entries(sources)) {
   const srcFile = path.join(TOUR_SRC_DIR, srcName);
-  await mkdir(TOUR_OUT_DIR, { recursive: true });
+
   const { width: srcWidth, height: srcHeight } = await sharp(srcFile, { limitInputPixels: false }).metadata();
   const entry = {};
   for (const tier of TIERS) {

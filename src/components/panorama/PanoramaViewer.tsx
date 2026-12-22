@@ -19,6 +19,7 @@ import { KrpanoInstance } from '@/types/panorama';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
+  type CameraState,
   DEFAULT_FOV,
   DEFAULT_VERTICAL_COVERAGE,
   KRPANO_CONTAINER_ID,
@@ -70,6 +71,7 @@ interface PanoramaViewerProps {
   onIntroDone?: () => void;
   /** Hide the zoom/rotate controls (e.g. during the opening shot). */
   hideControls?: boolean;
+  tourView?: { camera: CameraState; podium: boolean };
   /** Walk arrows to other 360° scenes (tours). */
   links?: ViewerLink[];
   /** A walk arrow was followed: show the scene `id` next. */
@@ -110,6 +112,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
   hotspots,
   activeHotspot,
   onSelectHotspot,
+  tourView,
   links = NO_LINKS,
   onFollowLink,
   verticalCoverage = DEFAULT_VERTICAL_COVERAGE,
@@ -131,7 +134,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
   const [controlsCollapsed, setControlsCollapsed] = useState(false);
 
   // krpano state
-  const useKrpanoEngine = KRPANO_ENABLED && !intro;
+  const useKrpanoEngine = KRPANO_ENABLED && !intro && !tourView;
   const [krpanoStatus, setKrpanoStatus] = useState<KrpanoStatus>(useKrpanoEngine ? 'checking' : 'unavailable');
   const [krpano, setKrpano] = useState<KrpanoInstance | null>(null);
   const krPanoLoadedRef = useRef(false);
@@ -158,12 +161,15 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
   const { loadedSrc, isLoading, hasError, retry, displayUrl, displayIsPreview } = usePanoramaTexture({
     src: imageSrc,
     previewSrc,
+    previewOnSwitch: !!tourView,
     enabled: krpanoStatus !== 'ready',
     onLoaded: requestRender,
   });
 
-  /** A walk to another scene in progress (see handleFollowLink): the view's width to return to. */
-  const walkRef = useRef<{ fov: number; timer: ReturnType<typeof setTimeout> } | null>(null);
+  /** A walk to another scene in progress (see handleFollowLink): save the camera before moving. */
+  const walkRef = useRef<{ timer: ReturnType<typeof setTimeout>; origin: CameraState } | null>(null);
+  const podiumCamera = useRef<CameraState | null>(null);
+  const wasPodium = useRef(false);
 
   // ---------- Hotspot pins: positioned imperatively, every frame ----------
 
@@ -209,7 +215,10 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
       const visible = p.visible && Number.isFinite(p.x) && Number.isFinite(p.y);
       if (visible) el.style.transform = `translate3d(${p.x}px, ${p.y}px, 0) translate(-50%, -50%)`;
       const flag = visible ? 'true' : 'false';
-      if (el.dataset.visible !== flag) el.dataset.visible = flag;
+      if (el.dataset.visible !== flag) {
+        el.dataset.visible = flag;
+        el.inert = !visible;
+      }
 
       // "In focus" = near the middle of the screen, where the camera is pointing.
       // Wider exit than entry so a pin sitting on the edge doesn't flicker.
@@ -229,7 +238,11 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
     // Explicit reset has its own destination.
     returnView.current = null;
     onSelectHotspot(null);
-  }, [onSelectHotspot]);
+    if (tourView) {
+      const { hlookat, vlookat, fov } = tourView.camera;
+      flyTo(hlookat, vlookat, fov);
+    }
+  }, [onSelectHotspot, tourView, flyTo]);
 
   /** Hiding the pins also closes the open landmark card. */
   const handleToggleHotspots = useCallback(() => {
@@ -518,19 +531,26 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
         : floorChanged
           ? FADE_FLOOR_MS
           : FADE_TIME_OF_DAY_MS;
-    minFovRef.current = renderer.kind === 'webgl' && hasHighResolutionTiles(displayUrl)
-      ? ZOOM_REFERENCE_FOV / 4
-      : MIN_FOV;
+    const nativeTiles = renderer.kind === 'webgl' && hasHighResolutionTiles(displayUrl);
+    minFovRef.current = tourView ? ZOOM_REFERENCE_FOV / 2 : nativeTiles ? ZOOM_REFERENCE_FOV / 4 : MIN_FOV;
     renderer.setImage(tex, fadeMs, displayUrl);
     shownRef.current = { url: displayUrl, floor: floorLabel, preview: displayIsPreview };
     if (!shown) onFirstImageRef.current?.();
 
     const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const walk = walkRef.current;
-    if (floorChanged && walk) {
-      // Arrived from a walk arrow: widen back out as the new scene fades in
+    if (tourView && (!shown || floorChanged)) {
+      if (wasPodium.current) podiumCamera.current = walk?.origin ?? getCamera();
+      wasPodium.current = tourView.podium;
+      if (walk) clearTimeout(walk.timer);
       walkRef.current = null;
-      targetFovRef.current = walk.fov;
+      const { hlookat, vlookat, fov } = (tourView.podium && podiumCamera.current) || tourView.camera;
+      if (reduceMotion || (!shown && !tourView.podium)) {
+        jumpTo(hlookat, vlookat, fov);
+      } else {
+        if (!shown) jumpTo(0, -6, 120);
+        flyTo(hlookat, vlookat, fov, shown ? FADE_FLOOR_MS : 1700);
+      }
     } else if (floorChanged && !reduceMotion) {
       // Subtle push-in and settle, so moving between floors feels like travelling
       const baseFov = targetFovRef.current;
@@ -542,7 +562,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
       }, FADE_FLOOR_MS * 0.45);
     }
     requestRender();
-  }, [isCanvasMode, displayUrl, displayIsPreview, floorLabel, minFovRef, targetFovRef, requestRender]);
+  }, [isCanvasMode, displayUrl, displayIsPreview, floorLabel, minFovRef, targetFovRef, requestRender, tourView, getCamera, jumpTo, flyTo]);
 
   useEffect(
     () => () => {
@@ -638,16 +658,16 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
         return;
       }
       setIsAutoRotate(false);
-      const fov = targetFovRef.current;
-      flyTo(link.yaw, Math.max(-10, Math.min(10, link.pitch)), fov * WALK_ZOOM, WALK_MS);
+      const origin = getCamera();
+      flyTo(link.yaw, link.pitch, Math.max(minFovRef.current, origin.fov * WALK_ZOOM), WALK_MS);
       walkRef.current = {
-        fov,
+        origin,
         timer: setTimeout(() => onFollowLinkRef.current?.(link.id), WALK_MS * 0.8),
       };
     },
-    [krpano, flyTo, targetFovRef]
+    [krpano, flyTo, getCamera, minFovRef]
   );
-  useEffect(() => () => clearTimeout(walkRef.current?.timer), []);
+  useEffect(() => () => clearTimeout(walkRef.current?.timer), [floorLabel]);
 
   // Fullscreen: fade the controls out after a few idle seconds, back on any activity
   useEffect(() => {
@@ -695,7 +715,8 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
       role="application"
       aria-label={`360° view from ${floorLabel}. Drag to look around, scroll or pinch to zoom, arrow keys to pan.`}
       className={cn(
-        'relative w-full h-full min-h-[550px] sm:min-h-[640px] overflow-hidden bg-[#EFECE6] select-none touch-none outline-none',
+        'relative w-full h-full overflow-hidden bg-[#EFECE6] select-none touch-none outline-none',
+        !tourView && 'min-h-[550px] sm:min-h-[640px]',
         controlsHidden && 'cursor-none',
         className
       )}
@@ -767,7 +788,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
           onSelectHotspot={onSelectHotspot}
           registerPin={registerPin}
         />
-        {links.length > 0 && <SceneLinkOverlay links={links} onFollow={handleFollowLink} registerPin={registerPin} />}
+        {displayUrl && links.length > 0 && <SceneLinkOverlay key={floorLabel} links={links} onFollow={handleFollowLink} registerPin={registerPin} />}
       </div>
 
       {pickMode ? (
@@ -778,7 +799,7 @@ export const PanoramaViewer: React.FC<PanoramaViewerProps> = ({
           onClear={() => setPicks([])}
           registerPin={registerPin}
         />
-      ) : hideControls ? null : (
+      ) : hideControls || tourView ? null : (
         <ViewGuide />
       )}
 

@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { ChevronLeft, ChevronRight, Map as MapIcon, Undo2 } from 'lucide-react';
 import { tourConfig } from '@/config/tour-config';
 import { Hotspot } from '@/types/project';
 import { PanoramaViewer } from '@/components/panorama/PanoramaViewer';
@@ -9,69 +10,49 @@ import { ViewerLink } from '@/components/panorama/SceneLinkOverlay';
 import { getImageTier, pickImage } from '@/lib/panorama/image-tier';
 import { MenuButton } from '@/components/site/SiteMenu';
 import { BackButton } from '@/components/site/BackButton';
+import { TourPlan } from './TourPlan';
 import { TourSidebar } from './TourSidebar';
 
 const NO_HOTSPOTS: Hotspot[] = [];
 const noop = () => {};
 
-/** ?scene=<id>: open on that scene (shareable links). */
-function useSceneParam(): string | null {
-  return useSyncExternalStore(
-    () => () => {},
-    () => new URLSearchParams(window.location.search).get('scene'),
-    () => null
-  );
-}
-
 /** Keeps ?scene= in the address bar in step with the scene, without a navigation. */
 function writeSceneParam(id: string) {
   const url = new URL(window.location.href);
-  url.searchParams.set('scene', id);
-  window.history.replaceState(window.history.state, '', url);
+  if (id === tourConfig.startSceneId) url.searchParams.delete('scene');
+  else url.searchParams.set('scene', id);
+  window.history.replaceState(null, '', url);
 }
 
-const isPhone = () => window.matchMedia?.('(max-width: 639px)').matches ?? false;
+const scenes = tourConfig.scenes;
+const byId = new Map(scenes.map(scene => [scene.id, scene]));
 
-/**
- * Amenities walkthrough: one 360° scene at a time, with walk arrows to the next spaces
- * and a sidebar to jump anywhere. Scenes change in place (no page load), so the view
- * crossfades from one space to the next.
- */
 export function TourExperience() {
-  const tour = tourConfig;
-  const sceneParam = useSceneParam();
-  const [chosenId, setChosenId] = useState<string | null>(null);
-  const [sidebarOpen, setSidebarOpen] = useState<boolean | null>(null);
+  const sceneParam = useSearchParams().get('scene');
+  const [planOpen, setPlanOpen] = useState(false);
+  const scene = byId.get(sceneParam ?? '') ?? scenes[0];
+  const index = scenes.indexOf(scene);
+  const podium = scene.id === tourConfig.startSceneId;
+  const tourView = useMemo(() => ({ camera: scene.view, podium }), [scene, podium]);
 
-  const byId = useMemo(() => new Map(tour.scenes.map((s) => [s.id, s])), [tour]);
-  const sceneId = chosenId ?? (sceneParam && byId.has(sceneParam) ? sceneParam : tour.startSceneId);
-  const scene = byId.get(sceneId) ?? tour.scenes[0];
-  const index = tour.scenes.indexOf(scene);
+  function goTo(id: string) {
+    if (!byId.has(id)) return;
+    setPlanOpen(false);
+    writeSceneParam(id);
+  }
 
-  const goTo = useCallback(
-    (id: string) => {
-      if (!byId.has(id)) return;
-      setChosenId(id);
-      writeSceneParam(id);
-    },
-    [byId]
-  );
+  const links: ViewerLink[] = useMemo(() => scene.links.map(({ to, yaw, pitch }) => {
+    const destination = byId.get(to)!;
+    return { id: to, label: destination.name, yaw, pitch, number: podium ? scenes.indexOf(destination) : undefined };
+  }), [scene, podium]);
 
-  const step = (delta: number) => goTo(tour.scenes[(index + delta + tour.scenes.length) % tour.scenes.length].id);
-
-  const links: ViewerLink[] = useMemo(
-    () =>
-      scene.links
-        .filter((l) => byId.has(l.to))
-        .map((l) => ({ id: l.to, label: l.label ?? byId.get(l.to)!.name, yaw: l.yaw, pitch: l.pitch })),
-    [scene, byId]
-  );
-
-  // The spaces you can walk to next, fetched in the background so the walk is quick
-  const preloadSrcs = useMemo(
-    () => (getImageTier() === 'medium' ? [] : links.map((l) => pickImage(byId.get(l.id)!.image).src)),
-    [links, byId]
-  );
+  const preloadSrcs = useMemo(() => {
+    if (getImageTier() === 'medium') return [];
+    return links.map(({ id }) => {
+      const { image } = byId.get(id)!;
+      return podium ? image.preview.src : pickImage(image).src;
+    });
+  }, [links, podium]);
 
   return (
     <main className="relative h-screen h-dvh w-full overflow-hidden bg-[#EFECE6] select-none">
@@ -79,60 +60,40 @@ export function TourExperience() {
         imageSrc={pickImage(scene.image).src}
         previewSrc={scene.image.preview.src}
         floorLabel={scene.name}
+        tourView={tourView}
         hotspots={NO_HOTSPOTS}
         activeHotspot={null}
         onSelectHotspot={noop}
         links={links}
         onFollowLink={goTo}
         preloadSrcs={preloadSrcs}
-        className="w-full h-full"
       />
 
-      <div className="absolute left-3 top-3 z-40 flex items-center gap-2 sm:left-6 sm:top-6">
+      <div className="absolute left-3 top-3 z-40 flex items-center gap-2 max-[370px]:left-1 max-[370px]:gap-1 sm:left-6 sm:top-6">
         <BackButton />
-        <MenuButton />
+        <MenuButton className="max-[370px]:[&_img]:h-4 max-[370px]:pr-2" />
       </div>
-
-      <TourSidebar
-        title={tour.title}
-        scenes={tour.scenes}
-        activeId={scene.id}
-        onSelect={(id) => {
-          goTo(id);
-          if (isPhone()) setSidebarOpen(false);
-        }}
-        open={sidebarOpen}
-        onToggle={() => setSidebarOpen((open) => (open === null ? isPhone() : !open))}
-      />
-
-      {/* Current space, with previous / next */}
-      <div
-        data-pano-ui
-        className="glass-brand absolute right-3 top-3 z-30 flex items-center gap-1 rounded-full p-1 sm:right-6 sm:top-6"
-      >
-        <button
-          onClick={() => step(-1)}
-          aria-label="Previous space"
-          className="flex h-8 w-8 items-center justify-center rounded-full text-brand-navy transition-colors hover:bg-white/70 hover:text-brand-red cursor-pointer"
-        >
-          <ChevronLeft className="h-4 w-4" />
-        </button>
-        <div key={scene.id} className="pano-fade-in min-w-0 px-2 text-center">
-          <div className="max-w-[9rem] truncate text-xs font-semibold uppercase tracking-[0.12em] text-brand-navy-deep sm:max-w-none sm:text-sm">
-            {scene.name}
-          </div>
-          <div className="font-mono text-[10px] text-brand-navy/50">
-            {index + 1} / {tour.scenes.length}
-          </div>
-        </div>
-        <button
-          onClick={() => step(1)}
-          aria-label="Next space"
-          className="flex h-8 w-8 items-center justify-center rounded-full text-brand-navy transition-colors hover:bg-white/70 hover:text-brand-red cursor-pointer"
-        >
-          <ChevronRight className="h-4 w-4" />
+      <div className="absolute right-3 top-3 z-30 flex gap-2 max-[370px]:right-1 max-[370px]:gap-1 sm:right-6 sm:top-6">
+        {!podium && (
+          <button aria-label="Return to Podium View" onClick={() => goTo(tourConfig.startSceneId)}
+            className="glass-brand flex h-11 cursor-pointer items-center gap-2 rounded-full px-3 text-sm font-medium text-brand-navy hover:bg-white/90">
+            <Undo2 size={17} /><span className="hidden sm:block">Podium View</span>
+          </button>
+        )}
+        <button aria-label="Master plan" aria-haspopup="dialog" onClick={() => setPlanOpen(true)}
+          className="flex h-11 cursor-pointer items-center gap-2 rounded-full bg-brand-navy px-3 text-sm font-medium text-white shadow-lg hover:bg-brand-navy-deep sm:px-5">
+          <MapIcon size={17} /><span className="hidden sm:block">Master plan</span>
         </button>
       </div>
+      <div className="glass-brand absolute top-[4.5rem] left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full p-1 text-brand-navy lg:top-6">
+        <button aria-label="Previous space" className="grid size-9 cursor-pointer place-items-center rounded-full hover:bg-white/70"
+          onClick={() => goTo(scenes[(index + scenes.length - 1) % scenes.length].id)}><ChevronLeft size={17} /></button>
+        <span aria-live="polite" className="whitespace-nowrap text-sm font-semibold">{scene.name}</span>
+        <button aria-label="Next space" className="grid size-9 cursor-pointer place-items-center rounded-full hover:bg-white/70"
+          onClick={() => goTo(scenes[(index + 1) % scenes.length].id)}><ChevronRight size={17} /></button>
+      </div>
+      <TourSidebar activeId={scene.id} onSelect={goTo} />
+      {planOpen && <TourPlan activeId={scene.id} onSelect={goTo} onClose={() => setPlanOpen(false)} />}
     </main>
   );
 }

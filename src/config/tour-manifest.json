@@ -1,1 +1,200 @@
-{}
+{
+  "podium": {
+    "preview": {
+      "src": "/panoramas/tour/podium-preview.webp",
+      "width": 1280,
+      "height": 720
+    },
+    "medium": {
+      "src": "/panoramas/tour/podium-medium.webp",
+      "width": 2048,
+      "height": 1152
+    },
+    "full": {
+      "src": "/panoramas/tour/podium.webp",
+      "width": 3840,
+      "height": 2160
+    },
+    "large": {
+      "src": "/panoramas/tour/podium.webp",
+      "width": 3840,
+      "height": 2160
+    }
+  },
+  "reading-retreat": {
+    "preview": {
+      "src": "/panoramas/tour/reading-retreat-preview.webp",
+      "width": 1280,
+      "height": 720
+    },
+    "medium": {
+      "src": "/panoramas/tour/reading-retreat-medium.webp",
+      "width": 2048,
+      "height": 1152
+    },
+    "full": {
+      "src": "/panoramas/tour/reading-retreat.webp",
+      "width": 3840,
+      "height": 2160
+    },
+    "large": {
+      "src": "/panoramas/tour/reading-retreat.webp",
+      "width": 3840,
+      "height": 2160
+    }
+  },
+  "garden-pod": {
+    "preview": {
+      "src": "/panoramas/tour/garden-pod-preview.webp",
+      "width": 1280,
+      "height": 720
+    },
+    "medium": {
+      "src": "/panoramas/tour/garden-pod-medium.webp",
+      "width": 2048,
+      "height": 1152
+    },
+    "full": {
+      "src": "/panoramas/tour/garden-pod.webp",
+      "width": 3840,
+      "height": 2160
+    },
+    "large": {
+      "src": "/panoramas/tour/garden-pod.webp",
+      "width": 3840,
+      "height": 2160
+    }
+  },
+  "kids-pool": {
+    "preview": {
+      "src": "/panoramas/tour/kids-pool-preview.webp",
+      "width": 1280,
+      "height": 720
+    },
+    "medium": {
+      "src": "/panoramas/tour/kids-pool-medium.webp",
+      "width": 2048,
+      "height": 1152
+    },
+    "full": {
+      "src": "/panoramas/tour/kids-pool.webp",
+      "width": 3840,
+      "height": 2160
+    },
+    "large": {
+      "src": "/panoramas/tour/kids-pool.webp",
+      "width": 3840,
+      "height": 2160
+    }
+  },
+  "lap-pool": {
+    "preview": {
+      "src": "/panoramas/tour/lap-pool-preview.webp",
+      "width": 1280,
+      "height": 720
+    },
+    "medium": {
+      "src": "/panoramas/tour/lap-pool-medium.webp",
+      "width": 2048,
+      "height": 1152
+    },
+    "full": {
+      "src": "/panoramas/tour/lap-pool.webp",
+      "width": 3840,
+      "height": 2160
+    },
+    "large": {
+      "src": "/panoramas/tour/lap-pool.webp",
+      "width": 3840,
+      "height": 2160
+    }
+  },
+  "jacuzzi": {
+    "preview": {
+      "src": "/panoramas/tour/jacuzzi-preview.webp",
+      "width": 1280,
+      "height": 720
+    },
+    "medium": {
+      "src": "/panoramas/tour/jacuzzi-medium.webp",
+      "width": 2048,
+      "height": 1152
+    },
+    "full": {
+      "src": "/panoramas/tour/jacuzzi.webp",
+      "width": 3840,
+      "height": 2160
+    },
+    "large": {
+      "src": "/panoramas/tour/jacuzzi.webp",
+      "width": 3840,
+      "height": 2160
+    }
+  },
+  "waterside-cafe-deck": {
+    "preview": {
+      "src": "/panoramas/tour/waterside-cafe-deck-preview.webp",
+      "width": 1280,
+      "height": 720
+    },
+    "medium": {
+      "src": "/panoramas/tour/waterside-cafe-deck-medium.webp",
+      "width": 2048,
+      "height": 1152
+    },
+    "full": {
+      "src": "/panoramas/tour/waterside-cafe-deck.webp",
+      "width": 3840,
+      "height": 2160
+    },
+    "large": {
+      "src": "/panoramas/tour/waterside-cafe-deck.webp",
+      "width": 3840,
+      "height": 2160
+    }
+  },
+  "floating-deck": {
+    "preview": {
+      "src": "/panoramas/tour/floating-deck-preview.webp",
+      "width": 1280,
+      "height": 720
+    },
+    "medium": {
+      "src": "/panoramas/tour/floating-deck-medium.webp",
+      "width": 2048,
+      "height": 1152
+    },
+    "full": {
+      "src": "/panoramas/tour/floating-deck.webp",
+      "width": 3840,
+      "height": 2160
+    },
+    "large": {
+      "src": "/panoramas/tour/floating-deck.webp",
+      "width": 3840,
+      "height": 2160
+    }
+  },
+  "sunken-water-cove": {
+    "preview": {
+      "src": "/panoramas/tour/sunken-water-cove-preview.webp",
+      "width": 1280,
+      "height": 720
+    },
+    "medium": {
+      "src": "/panoramas/tour/sunken-water-cove-medium.webp",
+      "width": 2048,
+      "height": 1152
+    },
+    "full": {
+      "src": "/panoramas/tour/sunken-water-cove.webp",
+      "width": 3840,
+      "height": 2160
+    },
+    "large": {
+      "src": "/panoramas/tour/sunken-water-cove.webp",
+      "width": 3840,
+      "height": 2160
+    }
+  }
+}
